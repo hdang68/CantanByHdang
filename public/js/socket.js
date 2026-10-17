@@ -67,14 +67,25 @@ export function measurePing() {
   });
 }
 
-export function emitAsync(event, data = {}) {
+export function emitAsync(event, data = {}, timeoutMs = 8000) {
   return new Promise((resolve, reject) => {
     if (!socket || !socket.connected) {
-      reject(new Error('Chưa kết nối tới máy chủ.'));
+      reject(new Error('Chưa kết nối tới máy chủ Catan. Vui lòng kiểm tra đường link hoặc tải lại trang!'));
       return;
     }
 
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        reject(new Error(`Yêu cầu [${event}] quá thời gian chờ phản hồi (${Math.round(timeoutMs / 1000)}s). Vui lòng thử lại!`));
+      }
+    }, timeoutMs);
+
     socket.emit(event, data, (response) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
       if (response && response.error) {
         reject(new Error(response.error));
       } else {
