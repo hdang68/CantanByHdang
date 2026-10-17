@@ -55,6 +55,10 @@ export function executeMoveRobber(board, newHexId) {
     return { success: false, error: 'Tên cướp bắt buộc phải được chuyển sang một ô địa hình khác.' };
   }
 
+  if (newHex.terrain === 'sea') {
+    return { success: false, error: 'Tên cướp chỉ có thể di chuyển trên đất liền, không thể đặt ra biển.' };
+  }
+
   // Cập nhật vị trí tên cướp trên bàn cờ
   if (board.robberHexId && board.hexes[board.robberHexId]) {
     board.hexes[board.robberHexId].hasRobber = false;
@@ -118,3 +122,53 @@ export function executeSteal(activePlayer, victimPlayer) {
     victimName: victimPlayer.name
   };
 }
+
+/**
+ * Thẩm định và di chuyển Cướp Biển (Pirate) sang ô biển mới
+ */
+export function executeMovePirate(board, newHexId) {
+  const newHex = board.hexes[newHexId];
+  if (!newHex) {
+    return { success: false, error: 'Ô lục giác không tồn tại.' };
+  }
+
+  if (newHex.terrain !== 'sea') {
+    return { success: false, error: 'Cướp Biển chỉ có thể di chuyển trên các ô biển.' };
+  }
+
+  if (board.pirateHexId === newHexId) {
+    return { success: false, error: 'Cướp Biển bắt buộc phải được chuyển sang một ô biển khác.' };
+  }
+
+  // Cập nhật vị trí Cướp biển trên bàn cờ
+  if (board.pirateHexId && board.hexes[board.pirateHexId]) {
+    board.hexes[board.pirateHexId].hasPirate = false;
+  }
+  newHex.hasPirate = true;
+  board.pirateHexId = newHexId;
+
+  return { success: true };
+}
+
+/**
+ * Tìm danh sách các đối thủ có TÀU tiếp giáp ô Cướp Biển có thể bị cướp
+ */
+export function getEligiblePirateVictims(board, hexId, activePlayerId, players) {
+  const hex = board.hexes[hexId];
+  if (!hex) return [];
+
+  const eligibleVictimIds = new Set();
+
+  (hex.edgeIds || []).forEach(eId => {
+    const edge = board.edges[eId];
+    if (edge && edge.ship && edge.ship.playerId !== activePlayerId) {
+      const victim = players[edge.ship.playerId];
+      if (victim && getTotalResourceCount(victim.resources) > 0) {
+        eligibleVictimIds.add(victim.id);
+      }
+    }
+  });
+
+  return Array.from(eligibleVictimIds).map(pId => players[pId]);
+}
+

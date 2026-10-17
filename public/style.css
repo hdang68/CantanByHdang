@@ -3671,3 +3671,77 @@ body.in-game-mode .pregame-only {
   color: var(--text-muted);
   margin-bottom: 20px;
 }
+
+/* ======================================================== */
+/* SEAFARERS EXPANSION STYLING                              */
+/* ======================================================== */
+
+.ship-model {
+  transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.4));
+}
+
+.ship-model:hover {
+  filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.8));
+}
+
+/* Cướp biển (Pirate piece) */
+.pirate-piece {
+  cursor: pointer;
+  transition: transform 0.25s ease-out;
+}
+
+.pirate-piece:hover {
+  transform: scale(1.15);
+}
+
+.pirate-glowing .pirate-aura-halo {
+  opacity: 0.9 !important;
+  animation: piratePulse 1.4s infinite ease-in-out;
+}
+
+@keyframes piratePulse {
+  0%, 100% {
+    r: 26;
+    stroke: #e74c3c;
+    stroke-width: 2.5;
+    opacity: 0.8;
+  }
+  50% {
+    r: 34;
+    stroke: #ff7979;
+    stroke-width: 4;
+    opacity: 1;
+  }
+}
+
+.pirate-interactive {
+  cursor: grab !important;
+}
+
+/* Nút chuyển tàu & Token tàu */
+#btnMoveShip {
+  border-color: #3498db;
+  color: #3498db;
+  font-weight: 700;
+}
+
+#btnMoveShip:hover:not(:disabled) {
+  background: rgba(52, 152, 219, 0.2);
+  border-color: #2980b9;
+  color: #ffffff;
+}
+
+/* Modal nhận thưởng Dòng Sông Vàng (Gold Field Claim) */
+.gold-claim-modal {
+  border-color: #f1c40f !important;
+  box-shadow: 0 0 35px rgba(241, 196, 15, 0.35) !important;
+}
+
+.gold-claim-counters-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 15px 0;
+}
+

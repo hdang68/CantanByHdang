@@ -383,6 +383,10 @@ export function setupSocketHandlers(io) {
       handleEngineAction((engine, pId) => engine.setupBuildRoad(pId, edgeId), callback);
     });
 
+    socket.on('game:setup_ship', ({ edgeId }, callback) => {
+      handleEngineAction((engine, pId) => engine.setupBuildShip(pId, edgeId), callback);
+    });
+
     // 6. Gieo xúc xắc
     socket.on('game:roll_dice', (data, callback) => {
       handleEngineAction((engine, pId) => engine.rollDice(pId), callback);
@@ -393,18 +397,35 @@ export function setupSocketHandlers(io) {
       handleEngineAction((engine, pId) => engine.discardResources(pId, resources), callback);
     });
 
-    // 8. Di chuyển Tên cướp & Cướp tài nguyên
+    // 8. Di chuyển Tên cướp & Cướp Biển & Cướp tài nguyên
     socket.on('game:move_robber', ({ hexId }, callback) => {
       handleEngineAction((engine, pId) => engine.moveRobber(pId, hexId), callback);
+    });
+
+    socket.on('game:move_pirate', ({ hexId }, callback) => {
+      handleEngineAction((engine, pId) => engine.movePirate(pId, hexId), callback);
     });
 
     socket.on('game:steal', ({ targetPlayerId }, callback) => {
       handleEngineAction((engine, pId) => engine.stealResource(pId, targetPlayerId), callback);
     });
 
+    // Nhận thưởng tài nguyên Dòng Sông Vàng
+    socket.on('game:claim_gold', ({ claimId, resources }, callback) => {
+      handleEngineAction((engine, pId) => engine.claimGoldResource(pId, { claimId, resources }), callback);
+    });
+
     // 9. Xây dựng công trình trong lượt chính
     socket.on('game:build_road', ({ edgeId }, callback) => {
       handleEngineAction((engine, pId) => engine.buildRoad(pId, edgeId), callback);
+    });
+
+    socket.on('game:build_ship', ({ edgeId }, callback) => {
+      handleEngineAction((engine, pId) => engine.buildShip(pId, edgeId), callback);
+    });
+
+    socket.on('game:move_ship', ({ fromEdgeId, toEdgeId }, callback) => {
+      handleEngineAction((engine, pId) => engine.moveShip(pId, fromEdgeId, toEdgeId), callback);
     });
 
     socket.on('game:build_settlement', ({ vertexId }, callback) => {

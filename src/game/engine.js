@@ -7,7 +7,10 @@ import {
   createStandardBoard,
   createRandomBoard,
   create56StandardBoard,
-  create56RandomBoard
+  create56RandomBoard,
+  createSeafarersStandardBoard,
+  createSeafarersRandomBoard,
+  isSeafarersBoard
 } from './board.js';
 
 import {
@@ -25,6 +28,8 @@ import {
   validateSettlementPlacement,
   validateCityPlacement,
   validateRoadPlacement,
+  validateShipPlacement,
+  validateShipMovement,
   PIECE_LIMITS
 } from './rules.js';
 
@@ -47,7 +52,9 @@ import {
   checkDiscardRequirements,
   executeDiscard,
   executeMoveRobber,
+  executeMovePirate,
   getEligibleStealVictims,
+  getEligiblePirateVictims,
   executeSteal
 } from './robber.js';
 
@@ -75,13 +82,17 @@ export class CatanEngine {
       throw new Error(`Catan yêu cầu từ 2 đến ${maxAllowed} người chơi.`);
     }
 
-    const is56 = Boolean(options.is56 || playersList.length > 4 || (options.board && Object.keys(options.board.hexes || {}).length > 19));
+    const isSeafarers = Boolean(options.gameMode === 'seafarers' || options.board?.isSeafarers || (options.board && Object.values(options.board.hexes || {}).some(h => h.terrain === 'sea')));
+    const is56 = !isSeafarers && Boolean(options.is56 || playersList.length > 4 || (options.board && Object.keys(options.board.hexes || {}).length === 30));
     this.is56 = is56;
-    this.gameMode = options.gameMode || 'basic';
-    this.targetVictoryPoints = Number(options.targetVictoryPoints) || (this.gameMode === 'seafarers' ? 12 : 10);
-    this.board = options.board || (is56
-      ? (options.isRandomBoard ? create56RandomBoard() : create56StandardBoard())
-      : (options.isRandomBoard ? createRandomBoard() : createStandardBoard()));
+    this.isSeafarers = isSeafarers;
+    this.gameMode = isSeafarers ? 'seafarers' : (options.gameMode || 'basic');
+    this.targetVictoryPoints = Number(options.targetVictoryPoints) || (isSeafarers ? 12 : 10);
+    this.board = options.board || (isSeafarers
+      ? (options.isRandomBoard ? createSeafarersRandomBoard() : createSeafarersStandardBoard())
+      : (is56
+        ? (options.isRandomBoard ? create56RandomBoard() : create56StandardBoard())
+        : (options.isRandomBoard ? createRandomBoard() : createStandardBoard())));
     this.bank = createInitialBank(is56 ? 24 : 19);
     this.devCardDeck = createDevCardDeck(is56);
     this.eventLog = [];
@@ -107,7 +118,8 @@ export class CatanEngine {
         pieces: {
           roadsRemaining: PIECE_LIMITS.roads,
           settlementsRemaining: PIECE_LIMITS.settlements,
-          citiesRemaining: PIECE_LIMITS.cities
+          citiesRemaining: PIECE_LIMITS.cities,
+          shipsRemaining: PIECE_LIMITS.ships || 15
         },
         devCards: [],
         knightsPlayed: 0,
@@ -115,7 +127,8 @@ export class CatanEngine {
         longestRoadLength: 0,
         hasLargestArmy: false,
         publicVictoryPoints: 0,
-        totalVictoryPoints: 0
+        totalVictoryPoints: 0,
+        foreignIslandsSettled: []
       };
     });
 
@@ -129,6 +142,10 @@ export class CatanEngine {
     this.dice = [1, 1];
     this.diceRolledThisTurn = false;
     this.devCardPlayedThisTurn = false;
+
+    // Trạng thái Seafarers
+    this.shipMovedThisTurn = false;
+    this.pendingGoldClaims = []; // [{ id, hexId, playerId, count }]
 
     // Trạng thái phụ
     this.pendingDiscards = {}; // { [playerId]: count }
@@ -193,13 +210,24 @@ export class CatanEngine {
     currentP.pieces.settlementsRemaining -= 1;
     this.setupLastSettlementVertexId = vertexId;
 
+    // Kiểm tra thưởng Khám phá Đảo mới trong Seafarers
+    const foreignHex = vertex.adjacentHexIds.map(hId => this.board.hexes[hId]).find(h => h && h.islandId && h.islandId !== 'main');
+    if (foreignHex) {
+      const islandId = foreignHex.islandId;
+      if (!currentP.foreignIslandsSettled) currentP.foreignIslandsSettled = [];
+      if (!currentP.foreignIslandsSettled.includes(islandId)) {
+        currentP.foreignIslandsSettled.push(islandId);
+        this.logEvent(`🌟 ${currentP.name} đã định cư hòn đảo mới (${islandId})! Nhận 2 Điểm Chiến Thắng Đặc Biệt!`, 'victory');
+      }
+    }
+
     // Nếu ở SETUP_ROUND_2 -> Nhận tài nguyên khởi đầu từ các ô kề không phải Sa mạc
     if (this.phase === GAME_PHASES.SETUP_ROUND_2) {
       const initialResources = [];
       const prodEvents = [];
       vertex.adjacentHexIds.forEach(hexId => {
         const hex = this.board.hexes[hexId];
-        if (hex && hex.resource) {
+        if (hex && hex.resource && hex.resource !== 'choice') {
           currentP.resources[hex.resource] += 1;
           this.bank[hex.resource] -= 1;
           initialResources.push(hex.resource);
@@ -280,6 +308,66 @@ export class CatanEngine {
     return { success: true };
   }
 
+  setupBuildShip(playerId, edgeId) {
+    if (this.phase !== GAME_PHASES.SETUP_ROUND_1 && this.phase !== GAME_PHASES.SETUP_ROUND_2) {
+      return { success: false, error: 'Không phải giai đoạn thiết lập ban đầu.' };
+    }
+
+    const currentP = this.getCurrentPlayer();
+    if (currentP.id !== playerId) {
+      return { success: false, error: 'Chưa tới lượt của bạn.' };
+    }
+
+    if (this.setupStep !== 'ROAD') {
+      return { success: false, error: 'Bạn phải đặt khu định cư trước.' };
+    }
+
+    if (currentP.pieces.shipsRemaining <= 0) {
+      return { success: false, error: 'Bạn đã sử dụng hết tối đa 15 con tàu.' };
+    }
+
+    const validation = validateShipPlacement(this.board, edgeId, playerId, {
+      isSetupPhase: true,
+      setupSettlementVertexId: this.setupLastSettlementVertexId
+    });
+
+    if (!validation.valid) {
+      return { success: false, error: validation.error };
+    }
+
+    // Đặt tàu
+    const edge = this.board.edges[edgeId];
+    const shipColorHex = (typeof currentP.color === 'string' ? currentP.color : currentP.color?.hex) || '#e74c3c';
+    edge.ship = { playerId, color: shipColorHex, builtThisTurn: false };
+    currentP.pieces.shipsRemaining -= 1;
+    this.logEvent(`${currentP.name} đặt con tàu ven biển nối với Khu định cư`, 'info');
+
+    // Chuyển lượt trong Setup Phase
+    this.setupStep = 'SETTLEMENT';
+    this.setupLastSettlementVertexId = null;
+
+    if (this.phase === GAME_PHASES.SETUP_ROUND_1) {
+      if (this.currentTurnIndex < this.turnOrder.length - 1) {
+        this.currentTurnIndex += 1;
+      } else {
+        this.phase = GAME_PHASES.SETUP_ROUND_2;
+        this.logEvent('Bắt đầu lượt đặt thứ hai theo chiều ngược lại.', 'system');
+      }
+    } else if (this.phase === GAME_PHASES.SETUP_ROUND_2) {
+      if (this.currentTurnIndex > 0) {
+        this.currentTurnIndex -= 1;
+      } else {
+        this.phase = GAME_PHASES.TURN_ROLL;
+        this.currentTurnIndex = 0;
+        this.turnNumber = 1;
+        this.logEvent('Giai đoạn thiết lập hoàn tất! Bắt đầu lượt chơi thông thường.', 'system');
+      }
+    }
+
+    this.updateScores();
+    return { success: true };
+  }
+
   // ========================================================
   // 2. GIEO XÚC XẮC & THU HOẠCH TÀI NGUYÊN
   // ========================================================
@@ -321,16 +409,27 @@ export class CatanEngine {
       return { success: true, dice: [d1, d2], sum, isSeven: true };
     } else {
       // Thu hoạch tài nguyên bình thường
-      const { distributions, depletedResources, productionEvents } = distributeProduction(this.board, sum, this.players, this.bank);
+      const { distributions, depletedResources, productionEvents, goldClaims } = distributeProduction(this.board, sum, this.players, this.bank);
       this.lastProduction = productionEvents || [];
       this.lastProductionId = `prod_${Date.now()}_${Math.random()}`;
+
+      if (goldClaims && goldClaims.length > 0) {
+        this.pendingGoldClaims = goldClaims.map((claim, idx) => ({
+          id: `gold_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+          hexId: claim.hexId,
+          playerId: claim.playerId,
+          count: claim.count
+        }));
+        const claimerNames = goldClaims.map(c => this.players[c.playerId]?.name).filter(Boolean).join(', ');
+        this.logEvent(`🪙 Dòng Sông Vàng sản xuất! [${claimerNames}] được tự do chọn nhận tài nguyên từ Ngân hàng.`, 'success');
+      }
 
       if (depletedResources.length > 0) {
         this.logEvent(`Ngân hàng không đủ tài nguyên [${depletedResources.join(', ')}], không ai được nhận loại này!`, 'warning');
       }
 
       this.phase = GAME_PHASES.TURN_MAIN;
-      return { success: true, dice: [d1, d2], sum, isSeven: false, distributions, productionEvents };
+      return { success: true, dice: [d1, d2], sum, isSeven: false, distributions, productionEvents, goldClaims };
     }
   }
 
@@ -425,6 +524,11 @@ export class CatanEngine {
       return { success: false, error: 'Chỉ người đang trong lượt mới có quyền di chuyển Tên cướp.' };
     }
 
+    const targetHex = this.board.hexes[targetHexId];
+    if (targetHex && targetHex.terrain === 'sea') {
+      return this.movePirate(playerId, targetHexId);
+    }
+
     const result = executeMoveRobber(this.board, targetHexId);
     if (!result.success) {
       return result;
@@ -452,6 +556,96 @@ export class CatanEngine {
       this.phase = this.diceRolledThisTurn ? GAME_PHASES.TURN_MAIN : GAME_PHASES.TURN_ROLL;
       return { success: true, mustSteal: false };
     }
+  }
+
+  movePirate(playerId, targetHexId) {
+    if (this.phase !== GAME_PHASES.TURN_ROBBER_MOVE) {
+      return { success: false, error: 'Chưa tới bước di chuyển Cướp Biển.' };
+    }
+
+    const currentP = this.getCurrentPlayer();
+    if (currentP.id !== playerId) {
+      return { success: false, error: 'Chỉ người đang trong lượt mới có quyền di chuyển Cướp Biển.' };
+    }
+
+    const targetHex = this.board.hexes[targetHexId];
+    if (targetHex && targetHex.terrain !== 'sea') {
+      return this.moveRobber(playerId, targetHexId);
+    }
+
+    const result = executeMovePirate(this.board, targetHexId);
+    if (!result.success) {
+      return result;
+    }
+
+    this.logEvent(`${currentP.name} đã chuyển Cướp Biển sang ô biển ${targetHexId}.`, 'warning');
+
+    // Tìm các nạn nhân hợp lệ có Tàu kề ô biển này
+    const victims = getEligiblePirateVictims(this.board, targetHexId, playerId, this.players);
+    this.eligibleStealVictims = victims;
+
+    if (victims.length > 0) {
+      this.phase = GAME_PHASES.TURN_ROBBER_STEAL;
+      return {
+        success: true,
+        mustSteal: true,
+        victims: victims.map(v => ({
+          id: v.id,
+          name: v.name,
+          color: v.color,
+          totalResourceCount: getTotalResourceCount(v.resources || {})
+        }))
+      };
+    } else {
+      this.phase = this.diceRolledThisTurn ? GAME_PHASES.TURN_MAIN : GAME_PHASES.TURN_ROLL;
+      return { success: true, mustSteal: false };
+    }
+  }
+
+  claimGoldResource(playerId, { claimId, resources } = {}) {
+    if (!this.pendingGoldClaims || this.pendingGoldClaims.length === 0) {
+      return { success: false, error: 'Không có phần thưởng Dòng Sông Vàng nào đang chờ nhận.' };
+    }
+
+    const claimIndex = this.pendingGoldClaims.findIndex(c => c.playerId === playerId && (!claimId || c.id === claimId));
+    if (claimIndex === -1) {
+      return { success: false, error: 'Bạn không có lượt chọn tài nguyên Dòng Sông Vàng.' };
+    }
+
+    const claim = this.pendingGoldClaims[claimIndex];
+    const player = this.players[playerId];
+
+    // Kiểm tra tổng số lượng tài nguyên yêu cầu phải bằng claim.count
+    let totalRequested = 0;
+    for (const [res, count] of Object.entries(resources || {})) {
+      if (count > 0) {
+        if (!['wood', 'clay', 'sheep', 'wheat', 'ore'].includes(res)) {
+          return { success: false, error: `Loại tài nguyên ${res} không hợp lệ.` };
+        }
+        totalRequested += count;
+        if ((this.bank[res] || 0) < count) {
+          return { success: false, error: `Ngân hàng không đủ tài nguyên ${res}.` };
+        }
+      }
+    }
+
+    if (totalRequested !== claim.count) {
+      return { success: false, error: `Bạn cần chọn chính xác ${claim.count} tài nguyên.` };
+    }
+
+    // Trao tài nguyên từ ngân hàng cho người chơi
+    const received = [];
+    for (const [res, count] of Object.entries(resources)) {
+      if (count > 0) {
+        player.resources[res] += count;
+        this.bank[res] -= count;
+        for (let i = 0; i < count; i++) received.push(res);
+      }
+    }
+
+    this.pendingGoldClaims.splice(claimIndex, 1);
+    this.logEvent(`${player.name} nhận [${received.join(', ')}] từ Dòng Sông Vàng.`, 'success');
+    return { success: true, received };
   }
 
   stealResource(playerId, victimPlayerId) {
@@ -572,7 +766,88 @@ export class CatanEngine {
     vertex.building = { playerId, type: 'settlement', color: playerColorHex };
     currentP.pieces.settlementsRemaining -= 1;
 
+    // Kiểm tra thưởng Khám phá Đảo mới trong Seafarers (+2 VP Đặc biệt)
+    const foreignHex = vertex.adjacentHexIds.map(hId => this.board.hexes[hId]).find(h => h && h.islandId && h.islandId !== 'main');
+    if (foreignHex) {
+      const islandId = foreignHex.islandId;
+      if (!currentP.foreignIslandsSettled) currentP.foreignIslandsSettled = [];
+      if (!currentP.foreignIslandsSettled.includes(islandId)) {
+        currentP.foreignIslandsSettled.push(islandId);
+        this.logEvent(`🌟 ${currentP.name} đã khám phá và định cư hòn đảo mới (${islandId})! Nhận 2 Điểm Chiến Thắng Đặc Biệt!`, 'victory');
+      }
+    }
+
     this.logEvent(`${currentP.name} đã xây một Khu định cư (+1 Điểm)`, 'success');
+    this.updateScores();
+    return { success: true };
+  }
+
+  buildShip(playerId, edgeId, { free = false } = {}) {
+    if (this.phase !== GAME_PHASES.TURN_MAIN) {
+      return { success: false, error: 'Không thể đóng tàu ở giai đoạn này.' };
+    }
+
+    const currentP = this.getCurrentPlayer();
+    if (currentP.id !== playerId) {
+      return { success: false, error: 'Chưa tới lượt của bạn.' };
+    }
+
+    if (currentP.pieces.shipsRemaining <= 0) {
+      return { success: false, error: 'Bạn đã sử dụng hết tối đa 15 con tàu.' };
+    }
+
+    const cost = BUILDING_COSTS.ship;
+    if (!free && !canAfford(currentP.resources, cost)) {
+      return { success: false, error: 'Không đủ tài nguyên đóng tàu (Cần 1 Gỗ, 1 Cừu).' };
+    }
+
+    const validation = validateShipPlacement(this.board, edgeId, playerId, { isSetupPhase: false });
+    if (!validation.valid) {
+      return { success: false, error: validation.error };
+    }
+
+    if (!free) {
+      deductCost(currentP.resources, cost, this.bank);
+      this.lastSpent = { id: `spent_${Date.now()}_${Math.random()}`, playerId, cost, type: 'ship' };
+      this.lastProduction = null;
+      this.lastProductionId = null;
+    }
+
+    const edge = this.board.edges[edgeId];
+    const shipColorHex = (typeof currentP.color === 'string' ? currentP.color : currentP.color?.hex) || '#e74c3c';
+    edge.ship = { playerId, color: shipColorHex, builtThisTurn: true };
+    currentP.pieces.shipsRemaining -= 1;
+
+    this.logEvent(`${currentP.name} đã đóng một chiếc tàu`, 'info');
+    this.updateScores();
+    return { success: true };
+  }
+
+  moveShip(playerId, fromEdgeId, toEdgeId) {
+    if (this.phase !== GAME_PHASES.TURN_MAIN) {
+      return { success: false, error: 'Không thể di chuyển tàu ở giai đoạn này.' };
+    }
+
+    const currentP = this.getCurrentPlayer();
+    if (currentP.id !== playerId) {
+      return { success: false, error: 'Chưa tới lượt của bạn.' };
+    }
+
+    const validation = validateShipMovement(this.board, fromEdgeId, toEdgeId, playerId, {
+      shipMovedThisTurn: this.shipMovedThisTurn
+    });
+    if (!validation.valid) {
+      return { success: false, error: validation.error };
+    }
+
+    const fromEdge = this.board.edges[fromEdgeId];
+    const toEdge = this.board.edges[toEdgeId];
+
+    toEdge.ship = { ...fromEdge.ship, builtThisTurn: false };
+    fromEdge.ship = null;
+    this.shipMovedThisTurn = true;
+
+    this.logEvent(`${currentP.name} đã di chuyển một chiếc tàu`, 'info');
     this.updateScores();
     return { success: true };
   }
@@ -822,6 +1097,30 @@ export class CatanEngine {
 
     this.logEvent(`${currentP.name} kết thúc lượt.`, 'info');
 
+    // Tự động phân phối phần thưởng Dòng Sông Vàng nếu còn sót lại trước khi hết lượt
+    if (this.pendingGoldClaims && this.pendingGoldClaims.length > 0) {
+      this.pendingGoldClaims.forEach(claim => {
+        const p = this.players[claim.playerId];
+        if (p) {
+          const avail = ['wood', 'clay', 'sheep', 'wheat', 'ore'].filter(r => (this.bank[r] || 0) > 0);
+          for (let i = 0; i < claim.count && avail.length > 0; i++) {
+            const picked = avail[Math.floor(Math.random() * avail.length)];
+            p.resources[picked] += 1;
+            this.bank[picked] -= 1;
+          }
+        }
+      });
+      this.pendingGoldClaims = [];
+    }
+
+    // Reset cờ di chuyển tàu và tàu vừa đóng trong lượt
+    this.shipMovedThisTurn = false;
+    Object.values(this.board.edges).forEach(e => {
+      if (e.ship) {
+        e.ship.builtThisTurn = false;
+      }
+    });
+
     // Chuyển sang người tiếp theo
     this.currentTurnIndex = (this.currentTurnIndex + 1) % this.turnOrder.length;
     this.turnNumber += 1;
@@ -871,7 +1170,9 @@ export class CatanEngine {
           longestRoadLength: p.longestRoadLength,
           hasLargestArmy: p.hasLargestArmy,
           publicVictoryPoints: p.publicVictoryPoints,
-          totalVictoryPoints: p.totalVictoryPoints
+          totalVictoryPoints: p.totalVictoryPoints,
+          foreignIslandsSettled: [...(p.foreignIslandsSettled || [])],
+          foreignIslandsCount: (p.foreignIslandsSettled || []).length
         };
       } else {
         // Đối thủ chỉ nhìn thấy tổng số thẻ, ẩn loại thẻ bài bí mật
@@ -886,7 +1187,9 @@ export class CatanEngine {
           hasLongestRoad: p.hasLongestRoad,
           longestRoadLength: p.longestRoadLength,
           hasLargestArmy: p.hasLargestArmy,
-          publicVictoryPoints: p.publicVictoryPoints
+          publicVictoryPoints: p.publicVictoryPoints,
+          foreignIslandsSettled: [...(p.foreignIslandsSettled || [])],
+          foreignIslandsCount: (p.foreignIslandsSettled || []).length
         };
       }
     });
@@ -894,6 +1197,7 @@ export class CatanEngine {
     return {
       phase: this.phase,
       gameMode: this.gameMode,
+      isSeafarers: this.isSeafarers,
       targetVictoryPoints: this.targetVictoryPoints,
       turnNumber: this.turnNumber,
       currentTurnPlayerId: this.turnOrder[this.currentTurnIndex],
@@ -907,6 +1211,9 @@ export class CatanEngine {
       winnerId: this.winnerId,
       players: playersView,
       pendingDiscards: this.pendingDiscards,
+      shipMovedThisTurn: this.shipMovedThisTurn,
+      pendingGoldClaims: this.pendingGoldClaims || [],
+      pirateHexId: this.board.pirateHexId,
       eligibleStealVictims: this.eligibleStealVictims.map(v => {
         const p = this.players[v.id || v] || v;
         return {

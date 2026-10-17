@@ -279,6 +279,13 @@
                   <span class="token-stock" id="stockRoads">15</span>
                   <span class="token-free-pill hidden" id="pillFreeRoad">FREE</span>
                 </div>
+                <div class="dock-token-item seafarers-only hidden" id="dragTokenShip" draggable="true" title="Kéo thả vào một Cạnh biển/ven biển để Đóng Tàu!">
+                  <div class="token-icon">⛵</div>
+                  <div class="token-label">Tàu</div>
+                  <span class="token-cost" id="costShip">🌲 🐑</span>
+                  <span class="token-stock" id="stockShips">15</span>
+                  <span class="token-free-pill hidden" id="pillFreeShip">FREE</span>
+                </div>
                 <div class="dock-token-item" id="dragTokenDevCard" draggable="true" title="Kéo thả vào Túi thẻ của bạn để mua Thẻ phát triển!">
                   <div class="token-icon">🃏</div>
                   <div class="token-label">Thẻ bài</div>
@@ -288,6 +295,9 @@
               </div>
 
               <div class="dock-actions-group">
+                <button id="btnMoveShip" class="btn btn-outline btn-dock seafarers-only hidden" disabled title="Di chuyển 1 con tàu ở cuối tuyến mở">
+                  ⛵ Chuyển tàu
+                </button>
                 <button id="btnEndTurn" class="btn btn-danger btn-dock btn-end-turn" disabled title="Kết thúc lượt của bạn">
                   ⏭️ Hết lượt
                 </button>
@@ -681,8 +691,65 @@
           <h3 class="modal-title">🗡️ CƯỚP TÀI NGUYÊN</h3>
         </div>
         <div class="modal-body">
-          <p class="tab-desc">Hãy chọn 1 đối thủ kề bên ô Tên cướp để cướp ngẫu nhiên 1 thẻ tài nguyên:</p>
+          <p class="tab-desc">Hãy chọn 1 đối thủ kề bên ô Tên cướp / Cướp Biển để cướp ngẫu nhiên 1 thẻ tài nguyên:</p>
           <div id="stealVictimsList" class="steal-victims-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal: Nhận tài nguyên Dòng Sông Vàng (Gold Field Claim Modal) -->
+    <div id="modalGoldClaim" class="modal-backdrop hidden">
+      <div class="modal-card minimal-trade-modal gold-claim-modal">
+        <div class="modal-header">
+          <h3 class="modal-title">🪙 DÒNG SÔNG VÀNG</h3>
+        </div>
+        <div class="modal-body">
+          <p class="tab-desc">Chúc mừng! Bạn được tự do chọn <strong id="goldClaimRequiredCount">1</strong> tài nguyên bất kỳ từ Ngân hàng:</p>
+          <div class="gold-claim-counters-list">
+            <div class="res-counter-row" data-res="wood">
+              <span>🌲 Gỗ (<strong id="goldStockWood">0</strong>)</span>
+              <div class="counter-ctrls">
+                <button class="btn-dec" data-res="wood">-</button>
+                <span class="count-val" id="goldValWood">0</span>
+                <button class="btn-inc" data-res="wood">+</button>
+              </div>
+            </div>
+            <div class="res-counter-row" data-res="clay">
+              <span>🧱 Đất sét (<strong id="goldStockClay">0</strong>)</span>
+              <div class="counter-ctrls">
+                <button class="btn-dec" data-res="clay">-</button>
+                <span class="count-val" id="goldValClay">0</span>
+                <button class="btn-inc" data-res="clay">+</button>
+              </div>
+            </div>
+            <div class="res-counter-row" data-res="sheep">
+              <span>🐑 Cừu (<strong id="goldStockSheep">0</strong>)</span>
+              <div class="counter-ctrls">
+                <button class="btn-dec" data-res="sheep">-</button>
+                <span class="count-val" id="goldValSheep">0</span>
+                <button class="btn-inc" data-res="sheep">+</button>
+              </div>
+            </div>
+            <div class="res-counter-row" data-res="wheat">
+              <span>🌾 Lúa mì (<strong id="goldStockWheat">0</strong>)</span>
+              <div class="counter-ctrls">
+                <button class="btn-dec" data-res="wheat">-</button>
+                <span class="count-val" id="goldValWheat">0</span>
+                <button class="btn-inc" data-res="wheat">+</button>
+              </div>
+            </div>
+            <div class="res-counter-row" data-res="ore">
+              <span>⛰️ Quặng (<strong id="goldStockOre">0</strong>)</span>
+              <div class="counter-ctrls">
+                <button class="btn-dec" data-res="ore">-</button>
+                <span class="count-val" id="goldValOre">0</span>
+                <button class="btn-inc" data-res="ore">+</button>
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button id="btnConfirmGoldClaim" class="btn btn-warning btn-block" disabled>Xác nhận nhận tài nguyên</button>
+          </div>
         </div>
       </div>
     </div>

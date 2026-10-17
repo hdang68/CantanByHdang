@@ -3,7 +3,9 @@ import {
   createStandardBoard,
   createRandomBoard,
   create56StandardBoard,
-  create56RandomBoard
+  create56RandomBoard,
+  createSeafarersStandardBoard,
+  createSeafarersRandomBoard
 } from './game/board.js';
 import { CatanEngine } from './game/engine.js';
 
@@ -224,7 +226,11 @@ export function randomizeRoomBoard(roomId, requestingSocketId) {
     return { success: false, error: 'Chỉ chủ phòng mới có quyền đổi bản đồ.' };
   }
 
-  room.board = room.is56Extension ? create56RandomBoard() : createRandomBoard();
+  if (room.gameMode === 'seafarers') {
+    room.board = createSeafarersRandomBoard();
+  } else {
+    room.board = room.is56Extension ? create56RandomBoard() : createRandomBoard();
+  }
   room.boardMode = 'RANDOM';
   return { success: true, room };
 }
@@ -239,7 +245,11 @@ export function setStandardRoomBoard(roomId, requestingSocketId) {
     return { success: false, error: 'Chỉ chủ phòng mới có quyền đổi bản đồ.' };
   }
 
-  room.board = room.is56Extension ? create56StandardBoard() : createStandardBoard();
+  if (room.gameMode === 'seafarers') {
+    room.board = createSeafarersStandardBoard();
+  } else {
+    room.board = room.is56Extension ? create56StandardBoard() : createStandardBoard();
+  }
   room.boardMode = 'STANDARD';
   return { success: true, room };
 }
@@ -262,7 +272,9 @@ export function toggleRoom56Extension(roomId, requestingSocketId, is56) {
   room.is56Extension = shouldEnable;
   room.maxPlayers = shouldEnable ? 6 : 4;
 
-  if (room.boardMode === 'RANDOM') {
+  if (room.gameMode === 'seafarers') {
+    room.board = (room.boardMode === 'RANDOM') ? createSeafarersRandomBoard() : createSeafarersStandardBoard();
+  } else if (room.boardMode === 'RANDOM') {
     room.board = shouldEnable ? create56RandomBoard() : createRandomBoard();
   } else {
     room.board = shouldEnable ? create56StandardBoard() : createStandardBoard();
@@ -304,6 +316,16 @@ export function setRoomGameMode(roomId, requestingSocketId, gameMode) {
   const validMode = (gameMode === 'seafarers') ? 'seafarers' : 'basic';
   room.gameMode = validMode;
   room.targetVictoryPoints = (validMode === 'seafarers') ? 12 : 10;
+
+  if (validMode === 'seafarers') {
+    room.board = (room.boardMode === 'RANDOM') ? createSeafarersRandomBoard() : createSeafarersStandardBoard();
+  } else {
+    if (room.boardMode === 'RANDOM') {
+      room.board = room.is56Extension ? create56RandomBoard() : createRandomBoard();
+    } else {
+      room.board = room.is56Extension ? create56StandardBoard() : createStandardBoard();
+    }
+  }
 
   return { success: true, room, gameMode: room.gameMode, targetVictoryPoints: room.targetVictoryPoints };
 }

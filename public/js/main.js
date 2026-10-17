@@ -48,7 +48,9 @@ const state = {
   cardZoomIndex: 1, // 0: small, 1: medium, 2: large
   handViewMode: localStorage.getItem('catan_hand_view_mode') || 'cards', // 'cards' | 'compact'
   compactHandPos: null, // { left, top } lưu vị trí kéo thả của tab ô thẻ bài
-  cardCustomPositions: new Map() // key -> { dx, dy } vị trí kéo thả tự do của từng lá bài
+  cardCustomPositions: new Map(), // key -> { dx, dy } vị trí kéo thả tự do của từng lá bài
+  shipMoveState: { isMoving: false, fromEdgeId: null },
+  goldClaimState: { claimId: null, requiredCount: 0, resources: { wood: 0, clay: 0, sheep: 0, wheat: 0, ore: 0 } }
 };
 
 // Phục hồi phiên trước đó từ sessionStorage ngay khi nạp trang (tránh gián đoạn khi F5)
@@ -142,14 +144,23 @@ const buildingDock = document.getElementById('buildingDock');
 const dragTokenSettlement = document.getElementById('dragTokenSettlement');
 const dragTokenCity = document.getElementById('dragTokenCity');
 const dragTokenRoad = document.getElementById('dragTokenRoad');
+const dragTokenShip = document.getElementById('dragTokenShip');
 const dragTokenDevCard = document.getElementById('dragTokenDevCard');
 const stockSettlements = document.getElementById('stockSettlements');
 const stockCities = document.getElementById('stockCities');
 const stockRoads = document.getElementById('stockRoads');
+const stockShips = document.getElementById('stockShips');
 const stockDevCards = document.getElementById('stockDevCards');
+const pillFreeShip = document.getElementById('pillFreeShip');
+const btnMoveShip = document.getElementById('btnMoveShip');
 
 const btnEndTurn = document.getElementById('btnEndTurn');
 const btnOpenDevCards = document.getElementById('btnOpenDevCards');
+
+// Modal Seafarers: Dòng Sông Vàng (Gold Field Claim Modal)
+const modalGoldClaim = document.getElementById('modalGoldClaim');
+const goldClaimRequiredCount = document.getElementById('goldClaimRequiredCount');
+const btnConfirmGoldClaim = document.getElementById('btnConfirmGoldClaim');
 
 // 3. CỘT PHẢI (RIGHT PANEL): Xúc xắc & Ngân hàng
 const inGameRightPanel = document.getElementById('inGameRightPanel');
@@ -407,13 +418,81 @@ function handleBoardEdgeClick(edgeId) {
   const isMyTurn = (state.gameState.currentTurnPlayerId === state.playerId);
   if (!isMyTurn) return;
 
+  // Xử lý di chuyển Tàu (Move Ship)
+  if (state.shipMoveState.isMoving) {
+    handleShipMoveEdgeClick(edgeId);
+    return;
+  }
+
   const phase = state.gameState.phase;
-  // Cho phép Click trực tiếp để đặt Đường trong giai đoạn khởi đầu
+  // Cho phép Click trực tiếp để đặt Đường hoặc Tàu trong giai đoạn khởi đầu
   if (phase === 'SETUP_ROUND_1' || phase === 'SETUP_ROUND_2') {
     if (state.gameState.setupStep === 'ROAD') {
-      executePlaceRoad(edgeId);
+      const edge = state.board?.edges?.[edgeId] || state.gameState?.board?.edges?.[edgeId];
+      const isSeaEdge = edge?.adjacentHexIds && edge.adjacentHexIds.length > 0 &&
+        edge.adjacentHexIds.every(hId => {
+          const h = state.board?.hexes?.[hId] || state.gameState?.board?.hexes?.[hId];
+          return h?.terrain === 'sea';
+        });
+      if (isSeaEdge) {
+        executePlaceShip(edgeId);
+      } else {
+        executePlaceRoad(edgeId);
+      }
     }
   }
+}
+
+function handleShipMoveEdgeClick(edgeId) {
+  const edge = state.board?.edges?.[edgeId] || state.gameState?.board?.edges?.[edgeId];
+  if (!edge) return;
+
+  if (!state.shipMoveState.fromEdgeId) {
+    // Bước 1: Chọn con tàu cần di chuyển
+    if (!edge.ship || edge.ship.playerId !== state.playerId) {
+      addLog('Vui lòng chọn một con tàu của bạn để di chuyển!', 'warning');
+      return;
+    }
+    state.shipMoveState.fromEdgeId = edgeId;
+    addLog(`Đã chọn con tàu tại cạnh ${edgeId}. Bây giờ hãy bấm vào cạnh biển đích đến hợp lệ!`, 'info');
+    if (btnMoveShip) {
+      btnMoveShip.textContent = '⚓ Bấm cạnh đích... (Hủy)';
+      btnMoveShip.classList.add('btn-warning');
+    }
+    state.boardRenderer?.highlightDropTargets('ship', { playerId: state.playerId });
+  } else {
+    // Bước 2: Chọn cạnh đích
+    const fromEdgeId = state.shipMoveState.fromEdgeId;
+    if (edgeId === fromEdgeId) {
+      cancelShipMove();
+      addLog('Đã hủy di chuyển tàu.', 'info');
+      return;
+    }
+
+    emitAsync('game:move_ship', { fromEdgeId, toEdgeId: edgeId })
+      .then(res => {
+        if (!res.success) {
+          addLog(res.error || 'Không thể di chuyển tàu đến vị trí này.', 'error');
+        } else {
+          sound.playBuild('ship');
+          addLog('Đã di chuyển con tàu thành công!', 'success');
+        }
+      })
+      .catch(err => addLog(err.message, 'error'))
+      .finally(() => {
+        cancelShipMove();
+      });
+  }
+}
+
+function cancelShipMove() {
+  state.shipMoveState.isMoving = false;
+  state.shipMoveState.fromEdgeId = null;
+  if (btnMoveShip) {
+    btnMoveShip.textContent = '⛵ Chuyển tàu';
+    btnMoveShip.classList.remove('btn-warning');
+  }
+  state.boardRenderer?.clearDropTargetHighlights();
 }
 
 function handleBoardPortClick(port) {
@@ -431,7 +510,7 @@ async function executePlaceSettlement(vertexId) {
   // Giai đoạn thiết lập (Opening): Đặt Khu định cư Miễn phí
   if (phase === 'SETUP_ROUND_1' || phase === 'SETUP_ROUND_2') {
     if (state.gameState.setupStep === 'ROAD') {
-      addLog('Bạn đã đặt Khu định cư cho vòng này rồi, hãy kéo Đường nối vào!', 'warning');
+      addLog('Bạn đã đặt Khu định cư cho vòng này rồi, hãy kéo Đường hoặc Tàu nối vào!', 'warning');
       return;
     }
     try {
@@ -508,25 +587,24 @@ async function executePlaceRoad(edgeId) {
   }
 }
 
-async function handleBoardHexClick(hexId) {
-  if (!state.gameState) return;
+// Thực hiện Đóng Tàu khi người chơi KÉO THẢ từ Dock vào Cạnh
+async function executePlaceShip(edgeId) {
+  if (!state.gameState || state.gameState.phase === 'GAME_OVER') return;
 
   const isMyTurn = (state.gameState.currentTurnPlayerId === state.playerId);
   const phase = state.gameState.phase;
+  if (!isMyTurn) return;
 
-  // Di chuyển Tên cướp
-  if (phase === 'TURN_ROBBER_MOVE' && isMyTurn) {
-    const currentRobberHex = state.board?.robberHexId || state.gameState?.board?.robberHexId;
-    if (currentRobberHex === hexId) {
-      addLog('Tên cướp bắt buộc phải được chuyển sang một ô địa hình khác!', 'warning');
+  // Giai đoạn thiết lập (Opening): Đặt Tàu Miễn phí thay cho đường ven biển
+  if (phase === 'SETUP_ROUND_1' || phase === 'SETUP_ROUND_2') {
+    if (state.gameState.setupStep === 'SETTLEMENT') {
+      addLog('Hãy đặt Khu định cư trước rồi kéo Tàu nối ra biển!', 'warning');
       return;
     }
     try {
-      const res = await emitAsync('game:move_robber', { hexId });
-      if (!res.success) {
-        addLog(res.error || 'Không thể di chuyển Tên cướp đến ô này.', 'error');
-      } else if (res.mustSteal && res.victims && res.victims.length > 0) {
-        openStealModal(res.victims);
+      const res = await emitAsync('game:setup_ship', { edgeId });
+      if (!res.success && res.error) {
+        addLog(res.error, 'error');
       }
     } catch (err) {
       addLog(err.message, 'error');
@@ -534,12 +612,73 @@ async function handleBoardHexClick(hexId) {
     return;
   }
 
+  // Giai đoạn chính (Main Phase): Đóng Tàu (1 Wood, 1 Sheep)
+  if (phase === 'TURN_MAIN') {
+    try {
+      const res = await emitAsync('game:build_ship', { edgeId });
+      if (!res.success && res.error) addLog(res.error, 'error');
+    } catch (err) {
+      addLog(err.message, 'error');
+    }
+  }
+}
+
+async function handleBoardHexClick(hexId) {
+  if (!state.gameState) return;
+
+  const isMyTurn = (state.gameState.currentTurnPlayerId === state.playerId);
+  const phase = state.gameState.phase;
+
+  // Di chuyển Tên cướp hoặc Cướp Biển
+  if (phase === 'TURN_ROBBER_MOVE' && isMyTurn) {
+    const targetHex = state.board?.hexes?.[hexId] || state.gameState?.board?.hexes?.[hexId];
+    const isSea = targetHex?.terrain === 'sea';
+
+    if (isSea) {
+      // Di chuyển Cướp Biển trên ô biển
+      const currentPirateHex = state.board?.pirateHexId || state.gameState?.board?.pirateHexId || state.gameState?.pirateHexId;
+      if (currentPirateHex === hexId) {
+        addLog('Cướp Biển bắt buộc phải được chuyển sang một ô biển khác!', 'warning');
+        return;
+      }
+      try {
+        const res = await emitAsync('game:move_pirate', { hexId });
+        if (!res.success) {
+          addLog(res.error || 'Không thể di chuyển Cướp Biển đến ô biển này.', 'error');
+        } else if (res.mustSteal && res.victims && res.victims.length > 0) {
+          openStealModal(res.victims);
+        }
+      } catch (err) {
+        addLog(err.message, 'error');
+      }
+      return;
+    } else {
+      // Di chuyển Tên cướp trên đất liền
+      const currentRobberHex = state.board?.robberHexId || state.gameState?.board?.robberHexId;
+      if (currentRobberHex === hexId) {
+        addLog('Tên cướp bắt buộc phải được chuyển sang một ô địa hình khác!', 'warning');
+        return;
+      }
+      try {
+        const res = await emitAsync('game:move_robber', { hexId });
+        if (!res.success) {
+          addLog(res.error || 'Không thể di chuyển Tên cướp đến ô này.', 'error');
+        } else if (res.mustSteal && res.victims && res.victims.length > 0) {
+          openStealModal(res.victims);
+        }
+      } catch (err) {
+        addLog(err.message, 'error');
+      }
+      return;
+    }
+  }
+
   // Nếu người chơi bấm vào ô khi đang chờ bỏ bài ra 7
   if (phase === 'TURN_ROBBER_DISCARD' && isMyTurn) {
     const pendingNames = Object.keys(state.gameState.pendingDiscards || {})
       .map(pId => state.gameState.players[pId]?.name || 'Đối thủ')
       .join(', ');
-    addLog(`Chưa thể di chuyển Tên cướp: Vui lòng đợi [${pendingNames}] hoàn tất bỏ bài ra 7!`, 'warning');
+    addLog(`Chưa thể di chuyển: Vui lòng đợi [${pendingNames}] hoàn tất bỏ bài ra 7!`, 'warning');
     return;
   }
 }
@@ -615,6 +754,11 @@ function updateGameHud(gameState) {
   // Bật chế độ Fullscreen Table Mode
   document.body.classList.add('in-game-mode');
   lobbySection.classList.add('hidden');
+
+  // Bật / tắt các thành phần thuộc bản mở rộng Seafarers
+  document.querySelectorAll('.seafarers-only').forEach(el => {
+    el.classList.toggle('hidden', !gameState.isSeafarers);
+  });
 
   // Tự động nhận diện state.playerId nếu chưa có hoặc sau khi F5:
   // Trong view từ getPlayerView(), chỉ duy nhất người chơi hiện tại sở hữu đối tượng resources đầy đủ
@@ -763,6 +907,9 @@ function updateGameHud(gameState) {
     stockSettlements.textContent = myData.pieces.settlementsRemaining;
     stockCities.textContent = myData.pieces.citiesRemaining;
     stockRoads.textContent = myData.pieces.roadsRemaining;
+    if (stockShips && myData.pieces.shipsRemaining !== undefined) {
+      stockShips.textContent = myData.pieces.shipsRemaining;
+    }
 
     const isSetup = gameState.phase.startsWith('SETUP_');
     const isMain = gameState.phase === 'TURN_MAIN';
@@ -770,36 +917,43 @@ function updateGameHud(gameState) {
     const pieces = myData.pieces || {};
 
     const canAffordRoad = (myRes.wood >= 1 && myRes.clay >= 1);
+    const canAffordShip = (myRes.wood >= 1 && myRes.sheep >= 1);
     const canAffordSettlement = (myRes.wood >= 1 && myRes.clay >= 1 && myRes.sheep >= 1 && myRes.wheat >= 1);
     const canAffordCity = (myRes.wheat >= 2 && myRes.ore >= 3);
     const canAffordDev = (myRes.sheep >= 1 && myRes.wheat >= 1 && myRes.ore >= 1);
 
     let canDragRoad = false;
+    let canDragShip = false;
     let canDragSettlement = false;
     let canDragCity = false;
     let canDragDev = false;
 
     let roadTitle = 'Đường';
+    let shipTitle = 'Tàu';
     let settlementTitle = 'Khu định cư';
     let cityTitle = 'Thành phố';
     let devTitle = 'Thẻ phát triển';
 
     if (!isMyTurn) {
       const waitMsg = 'Chưa tới lượt của bạn';
-      roadTitle = settlementTitle = cityTitle = devTitle = waitMsg;
+      roadTitle = shipTitle = settlementTitle = cityTitle = devTitle = waitMsg;
     } else if (isSetup) {
-      // GIAI ĐOẠN KHỞI TẠO (OPENING): NHÀ VÀ ĐƯỜNG MIỄN PHÍ THEO THỨ TỰ (SETTLEMENT -> ROAD)
+      // GIAI ĐOẠN KHỞI TẠO (OPENING): NHÀ VÀ ĐƯỜNG/TÀU MIỄN PHÍ THEO THỨ TỰ (SETTLEMENT -> ROAD/SHIP)
       const currentStep = gameState.setupStep || 'SETTLEMENT';
       if (currentStep === 'SETTLEMENT') {
         canDragSettlement = (pieces.settlementsRemaining > 0);
         canDragRoad = false;
+        canDragShip = false;
         settlementTitle = 'Giai đoạn khởi đầu: Kéo thả đặt Khu định cư (FREE)';
         roadTitle = 'Hãy đặt Khu định cư trước!';
+        shipTitle = 'Hãy đặt Khu định cư trước!';
       } else {
         canDragSettlement = false;
         canDragRoad = (pieces.roadsRemaining > 0);
+        canDragShip = Boolean(gameState.isSeafarers && pieces.shipsRemaining > 0);
         settlementTitle = 'Đã đặt xong Khu định cư vòng này';
         roadTitle = 'Giai đoạn khởi đầu: Kéo thả đặt Đường nối vào Khu định cư vừa xây (FREE)';
+        shipTitle = 'Giai đoạn khởi đầu: Kéo thả đặt Tàu hướng ra biển (FREE)';
       }
 
       cityTitle = 'Chưa khả dụng';
@@ -808,6 +962,12 @@ function updateGameHud(gameState) {
       if (pieces.roadsRemaining <= 0) roadTitle = 'Đã dùng hết 15 con đường';
       else if (!canAffordRoad) roadTitle = 'Không đủ tài nguyên xây đường';
       else canDragRoad = true;
+
+      if (gameState.isSeafarers) {
+        if (pieces.shipsRemaining <= 0) shipTitle = 'Đã dùng hết 15 con tàu';
+        else if (!canAffordShip) shipTitle = 'Không đủ tài nguyên đóng tàu (cần 1 Gỗ, 1 Cừu)';
+        else canDragShip = true;
+      }
 
       if (pieces.settlementsRemaining <= 0) settlementTitle = 'Đã dùng hết 5 Khu định cư';
       else if (!canAffordSettlement) settlementTitle = 'Không đủ tài nguyên xây Khu định cư';
@@ -822,7 +982,7 @@ function updateGameHud(gameState) {
       else canDragDev = true;
     } else {
       const waitMsg = 'Chưa tới giai đoạn xây dựng';
-      roadTitle = settlementTitle = cityTitle = devTitle = waitMsg;
+      roadTitle = shipTitle = settlementTitle = cityTitle = devTitle = waitMsg;
     }
 
     dragTokenSettlement.draggable = canDragSettlement;
@@ -834,6 +994,13 @@ function updateGameHud(gameState) {
     dragTokenRoad.classList.toggle('disabled-dock-item', !canDragRoad);
     dragTokenRoad.classList.toggle('free-opening-token', isSetup && canDragRoad);
     dragTokenRoad.setAttribute('title', roadTitle);
+
+    if (dragTokenShip) {
+      dragTokenShip.draggable = canDragShip;
+      dragTokenShip.classList.toggle('disabled-dock-item', !canDragShip);
+      dragTokenShip.classList.toggle('free-opening-token', isSetup && canDragShip);
+      dragTokenShip.setAttribute('title', shipTitle);
+    }
 
     dragTokenCity.draggable = canDragCity;
     dragTokenCity.classList.toggle('disabled-dock-item', !canDragCity);
@@ -867,9 +1034,35 @@ function updateGameHud(gameState) {
     if (isSetup) {
       pillFreeSettlement?.classList.toggle('hidden', !canDragSettlement);
       pillFreeRoad?.classList.toggle('hidden', !canDragRoad);
+      if (gameState.isSeafarers) {
+        pillFreeShip?.classList.toggle('hidden', !canDragShip);
+      } else {
+        pillFreeShip?.classList.add('hidden');
+      }
     } else {
       pillFreeSettlement?.classList.add('hidden');
       pillFreeRoad?.classList.add('hidden');
+      pillFreeShip?.classList.add('hidden');
+    }
+
+    // Điều khiển nút Di chuyển tàu (Move Ship)
+    if (btnMoveShip && gameState.isSeafarers) {
+      const hasShipsOnBoard = ((pieces.shipsRemaining ?? 15) < 15);
+      const canMoveShip = Boolean(isMyTurn && isMain && !gameState.shipMovedThisTurn && hasShipsOnBoard);
+      btnMoveShip.disabled = !canMoveShip;
+      if (!state.shipMoveState.isMoving) {
+        if (!isMyTurn) {
+          btnMoveShip.title = 'Chưa tới lượt của bạn';
+        } else if (!isMain) {
+          btnMoveShip.title = 'Chưa tới giai đoạn hành động chính';
+        } else if (gameState.shipMovedThisTurn) {
+          btnMoveShip.title = 'Bạn đã di chuyển 1 con tàu trong lượt này rồi';
+        } else if (!hasShipsOnBoard) {
+          btnMoveShip.title = 'Bạn chưa có con tàu nào trên bàn cờ';
+        } else {
+          btnMoveShip.title = 'Di chuyển 1 con tàu ở cuối tuyến mở sang vị trí hợp lệ khác';
+        }
+      }
     }
   }
 
@@ -975,6 +1168,18 @@ function updateGameHud(gameState) {
     }
   } else {
     modalSteal?.classList.add('hidden');
+  }
+
+  // 10C. Modal nhận tài nguyên Dòng Sông Vàng (Seafarers Gold Field Claim)
+  if (gameState.pendingGoldClaims && gameState.pendingGoldClaims.length > 0) {
+    const myClaim = gameState.pendingGoldClaims.find(c => c.playerId === state.playerId);
+    if (myClaim) {
+      openGoldClaimModal(myClaim, gameState.bank);
+    } else {
+      modalGoldClaim?.classList.add('hidden');
+    }
+  } else {
+    modalGoldClaim?.classList.add('hidden');
   }
 
   // 11. Modal Chiến thắng
@@ -2204,11 +2409,12 @@ function setupDraggableTabs() {
 // ========================================================
 
 function setupDragAndDrop() {
-  // 1. Kéo thả các quân cờ và Token từ Building Dock (Nhà / Thành phố / Đường / Thẻ bài)
+  // 1. Kéo thả các quân cờ và Token từ Building Dock (Nhà / Thành phố / Đường / Tàu / Thẻ bài)
   [
     { el: dragTokenSettlement, type: 'settlement' },
     { el: dragTokenCity, type: 'city' },
     { el: dragTokenRoad, type: 'road' },
+    { el: dragTokenShip, type: 'ship' },
     { el: dragTokenDevCard, type: 'buy_dev_card' }
   ].forEach(({ el, type }) => {
     if (!el) return;
@@ -2275,7 +2481,7 @@ function setupDragAndDrop() {
     state.draggedData = null;
 
     // A. Thả quân cờ: Tìm đỉnh hoặc cạnh dưới con trỏ
-    if (type === 'settlement' || type === 'city' || type === 'road') {
+    if (type === 'settlement' || type === 'city' || type === 'road' || type === 'ship') {
       const elementsUnder = document.elementsFromPoint(e.clientX, e.clientY);
 
       if (type === 'settlement') {
@@ -2295,6 +2501,12 @@ function setupDragAndDrop() {
         const edgeId = eElem?.closest('.edge-slot')?.getAttribute('data-edge-id');
         if (edgeId) {
           executePlaceRoad(edgeId);
+        }
+      } else if (type === 'ship') {
+        const eElem = elementsUnder.find(el => el.closest && el.closest('.edge-slot'));
+        const edgeId = eElem?.closest('.edge-slot')?.getAttribute('data-edge-id');
+        if (edgeId) {
+          executePlaceShip(edgeId);
         }
       }
     }
@@ -2614,6 +2826,51 @@ function updateDiscardUI() {
 
   discardCurrentCount.textContent = totalSelected;
   btnConfirmDiscard.disabled = (totalSelected !== currentDiscardRequired);
+}
+
+// ========================================================
+// HỆ THỐNG DÒNG SÔNG VÀNG (SEAFARERS GOLD CLAIM MODAL)
+// ========================================================
+
+function openGoldClaimModal(claim, bank) {
+  if (!modalGoldClaim) return;
+  state.goldClaimState.claimId = claim.id;
+  state.goldClaimState.requiredCount = claim.count;
+  state.goldClaimState.resources = { wood: 0, clay: 0, sheep: 0, wheat: 0, ore: 0 };
+
+  if (goldClaimRequiredCount) {
+    goldClaimRequiredCount.textContent = claim.count;
+  }
+
+  // Cập nhật số lượng tài nguyên còn lại trong ngân hàng
+  ['wood', 'clay', 'sheep', 'wheat', 'ore'].forEach(res => {
+    const stockEl = document.getElementById(`goldStock${capitalize(res)}`);
+    if (stockEl) {
+      stockEl.textContent = bank?.[res] ?? 19;
+    }
+  });
+
+  updateGoldClaimUI();
+  modalGoldClaim.classList.remove('hidden');
+}
+
+function updateGoldClaimUI() {
+  const { requiredCount, resources } = state.goldClaimState;
+  const currentTotal = Object.values(resources).reduce((a, b) => a + b, 0);
+
+  ['wood', 'clay', 'sheep', 'wheat', 'ore'].forEach(res => {
+    const valEl = document.getElementById(`goldVal${capitalize(res)}`);
+    if (valEl) {
+      valEl.textContent = resources[res] || 0;
+    }
+  });
+
+  if (btnConfirmGoldClaim) {
+    btnConfirmGoldClaim.disabled = (currentTotal !== requiredCount);
+    btnConfirmGoldClaim.textContent = (currentTotal === requiredCount)
+      ? `Xác nhận nhận ${requiredCount} tài nguyên`
+      : `Hãy chọn đủ ${requiredCount} tài nguyên (Đã chọn: ${currentTotal}/${requiredCount})`;
+  }
 }
 
 // ========================================================
@@ -3951,6 +4208,59 @@ async function init() {
     } catch (err) {
       alert(err.message);
       btnConfirmDiscard.disabled = false;
+    }
+  });
+
+  // 10B2. Nút Di chuyển Tàu & Modal Dòng Sông Vàng (Seafarers)
+  btnMoveShip?.addEventListener('click', () => {
+    if (state.shipMoveState.isMoving) {
+      cancelShipMove();
+    } else {
+      state.shipMoveState.isMoving = true;
+      state.shipMoveState.fromEdgeId = null;
+      btnMoveShip.textContent = '❌ Hủy chuyển tàu';
+      btnMoveShip.classList.add('btn-warning');
+      addLog('⛵ Chế độ chuyển tàu: Bấm vào 1 con tàu ở cuối tuyến mở của bạn trên bàn cờ để chọn di chuyển.', 'info');
+    }
+  });
+
+  document.querySelectorAll('#modalGoldClaim .res-counter-row').forEach(row => {
+    const res = row.getAttribute('data-res');
+    row.querySelector('.btn-dec')?.addEventListener('click', () => {
+      if (state.goldClaimState.resources[res] > 0) {
+        state.goldClaimState.resources[res]--;
+        updateGoldClaimUI();
+      }
+    });
+
+    row.querySelector('.btn-inc')?.addEventListener('click', () => {
+      const currentTotal = Object.values(state.goldClaimState.resources).reduce((a, b) => a + b, 0);
+      const bankStock = state.gameState?.bank?.[res] ?? 19;
+      if (currentTotal < state.goldClaimState.requiredCount && (state.goldClaimState.resources[res] || 0) < bankStock) {
+        state.goldClaimState.resources[res] = (state.goldClaimState.resources[res] || 0) + 1;
+        updateGoldClaimUI();
+      }
+    });
+  });
+
+  btnConfirmGoldClaim?.addEventListener('click', async () => {
+    btnConfirmGoldClaim.disabled = true;
+    try {
+      const res = await emitAsync('game:claim_gold', {
+        claimId: state.goldClaimState.claimId,
+        resources: state.goldClaimState.resources
+      });
+      if (!res.success) {
+        alert(res.error || 'Không thể nhận tài nguyên lúc này.');
+        btnConfirmGoldClaim.disabled = false;
+      } else {
+        sound.play('coin-fall');
+        addLog('Đã nhận tài nguyên Dòng Sông Vàng thành công!', 'success');
+        modalGoldClaim?.classList.add('hidden');
+      }
+    } catch (err) {
+      alert(err.message);
+      btnConfirmGoldClaim.disabled = false;
     }
   });
 

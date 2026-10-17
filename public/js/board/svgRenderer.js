@@ -7,6 +7,7 @@ import Panzoom from '/vendor/panzoom.es.js';
 import {
   BOARD_CONFIG,
   BOARD_CONFIG_6P,
+  BOARD_CONFIG_SEAFARERS,
   setActiveBoardConfig,
   TERRAIN_THEMES,
   PORT_THEMES,
@@ -33,8 +34,10 @@ export class SvgBoardRenderer {
     this.board = boardData;
     this.options = options; // { onVertexClick, onEdgeClick, onHexClick, onPortClick }
 
-    this.is56 = Boolean(boardData?.is56 || Object.keys(boardData?.hexes || {}).length > 19);
-    this.config = this.is56 ? BOARD_CONFIG_6P : BOARD_CONFIG;
+    const isSeafarers = Boolean(boardData?.isSeafarers || Object.values(boardData?.hexes || {}).some(h => h.terrain === 'sea' || h.terrain === 'gold_field'));
+    this.isSeafarers = isSeafarers;
+    this.is56 = !isSeafarers && Boolean(boardData?.is56 || Object.keys(boardData?.hexes || {}).length === 30);
+    this.config = this.isSeafarers ? BOARD_CONFIG_SEAFARERS : (this.is56 ? BOARD_CONFIG_6P : BOARD_CONFIG);
     setActiveBoardConfig(this.config);
 
     this.svg = null;
@@ -47,6 +50,7 @@ export class SvgBoardRenderer {
     this.edgeElements = new Map();
     this.portElements = new Map();
     this.robberElement = null;
+    this.pirateElement = null;
     this.isRobberGlowing = false;
     this.isRobberInteractive = false;
     this.isHighlightingRobberTargets = false;
@@ -54,8 +58,9 @@ export class SvgBoardRenderer {
     // Chụp lại trạng thái bàn cờ ban đầu để phát hiện công trình mới
     this.lastBoardSnapshot = {
       robberHexId: boardData?.robberHexId || null,
+      pirateHexId: boardData?.pirateHexId || null,
       vertices: Object.fromEntries(Object.entries(boardData?.vertices || {}).map(([id, v]) => [id, { building: v.building ? { ...v.building } : null }])),
-      edges: Object.fromEntries(Object.entries(boardData?.edges || {}).map(([id, e]) => [id, { road: e.road ? { ...e.road } : null }]))
+      edges: Object.fromEntries(Object.entries(boardData?.edges || {}).map(([id, e]) => [id, { road: e.road ? { ...e.road } : null, ship: e.ship ? { ...e.ship } : null }]))
     };
 
     // ViewBox chuẩn của bàn Catan (thích ứng 4P hoặc 5-6P)
@@ -102,10 +107,15 @@ export class SvgBoardRenderer {
     // 5. Lớp Tên cướp (Robber)
     this.renderRobber();
 
-    // 6. Lớp Cạnh (72 Edges & Roads)
+    // 5B. Lớp Cướp Biển (Pirate) cho Seafarers
+    if (this.isSeafarers) {
+      this.renderPirate();
+    }
+
+    // 6. Lớp Cạnh (Edges, Roads & Ships)
     this.renderEdges();
 
-    // 7. Lớp Đỉnh (54 Vertices & Buildings)
+    // 7. Lớp Đỉnh (Vertices & Buildings)
     this.renderVertices();
 
     this.container.appendChild(this.svg);
@@ -142,7 +152,7 @@ export class SvgBoardRenderer {
         <image href="/assets/ocean/ocean_background.png" width="850" height="750" preserveAspectRatio="xMidYMid slice" onerror="this.setAttribute('href', '/assets/ocean/ocean_background.svg')" />
       </pattern>
 
-      <!-- Pattern cho 6 loại địa hình (Terrains) -->
+      <!-- Pattern cho các loại địa hình (Terrains) -->
       <pattern id="pattern-terrain-forest" patternContentUnits="objectBoundingBox" width="1" height="1">
         <image href="/assets/terrains/forest.png" width="1" height="1" preserveAspectRatio="xMidYMid slice" onerror="this.setAttribute('href', '/assets/terrains/forest.svg')" />
       </pattern>
@@ -161,6 +171,12 @@ export class SvgBoardRenderer {
       <pattern id="pattern-terrain-desert" patternContentUnits="objectBoundingBox" width="1" height="1">
         <image href="/assets/terrains/desert.png" width="1" height="1" preserveAspectRatio="xMidYMid slice" onerror="this.setAttribute('href', '/assets/terrains/desert.svg')" />
       </pattern>
+      <pattern id="pattern-terrain-gold_field" patternContentUnits="objectBoundingBox" width="1" height="1">
+        <image href="/assets/terrains/gold_field.png" width="1" height="1" preserveAspectRatio="xMidYMid slice" onerror="this.setAttribute('href', '/assets/terrains/gold_field.svg')" />
+      </pattern>
+      <pattern id="pattern-terrain-sea" patternContentUnits="objectBoundingBox" width="1" height="1">
+        <image href="/assets/ocean/ocean_background.png" width="1" height="1" preserveAspectRatio="xMidYMid slice" onerror="this.setAttribute('href', '/assets/ocean/ocean_background.svg')" />
+      </pattern>
     `;
     this.svg.appendChild(defs);
   }
@@ -176,7 +192,7 @@ export class SvgBoardRenderer {
     const oceanCircle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
     oceanCircle.setAttribute('cx', this.config.CENTER_X);
     oceanCircle.setAttribute('cy', this.config.CENTER_Y);
-    oceanCircle.setAttribute('r', this.config.HEX_RADIUS * (this.is56 ? 6.8 : 5.2));
+    oceanCircle.setAttribute('r', this.config.HEX_RADIUS * (this.isSeafarers ? 8.5 : (this.is56 ? 6.8 : 5.2)));
     oceanCircle.setAttribute('fill', 'url(#pattern-ocean)');
     oceanGroup.appendChild(oceanCircle);
 
@@ -184,7 +200,7 @@ export class SvgBoardRenderer {
     const waveRing = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
     waveRing.setAttribute('cx', this.config.CENTER_X);
     waveRing.setAttribute('cy', this.config.CENTER_Y);
-    waveRing.setAttribute('r', this.config.HEX_RADIUS * (this.is56 ? 6.0 : 4.6));
+    waveRing.setAttribute('r', this.config.HEX_RADIUS * (this.isSeafarers ? 7.6 : (this.is56 ? 6.0 : 4.6)));
     waveRing.setAttribute('fill', 'none');
     waveRing.setAttribute('stroke', 'rgba(255, 255, 255, 0.15)');
     waveRing.setAttribute('stroke-width', '4');
@@ -211,11 +227,13 @@ export class SvgBoardRenderer {
       const midX = (p1.x + p2.x) / 2;
       const midY = (p1.y + p2.y) / 2;
 
-      // Vector hướng ra phía ngoài biển từ tâm đảo
-      const dx = midX - this.config.CENTER_X;
-      const dy = midY - this.config.CENTER_Y;
+      // Vector hướng ra phía ngoài biển từ tâm đảo chính
+      const islandCenterX = this.isSeafarers ? toSvgCoords(-151.55, -75).x : this.config.CENTER_X;
+      const islandCenterY = this.isSeafarers ? toSvgCoords(-151.55, -75).y : this.config.CENTER_Y;
+      const dx = midX - islandCenterX;
+      const dy = midY - islandCenterY;
       const dist = Math.sqrt(dx * dx + dy * dy);
-      const offset = 42; // Đẩy cảng ra xa đảo 42px
+      const offset = 40; // Đẩy cảng ra xa đảo 40px
       const portX = midX + (dx / dist) * offset;
       const portY = midY + (dy / dist) * offset;
 
@@ -538,6 +556,76 @@ export class SvgBoardRenderer {
   }
 
   /**
+   * Vẽ Cướp Biển (Pirate) trên biển trong Seafarers
+   */
+  renderPirate() {
+    if (!this.isSeafarers || !this.board.pirateHexId) return;
+    const pirateHex = this.board.hexes[this.board.pirateHexId];
+    if (!pirateHex) return;
+
+    const pirateGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    pirateGroup.setAttribute('id', 'piratePiece');
+    pirateGroup.setAttribute('class', `pirate-piece panzoom-exclude ${this.isRobberGlowing ? 'pirate-glowing' : ''} ${this.isRobberInteractive ? 'pirate-interactive' : ''}`);
+
+    const center = toSvgCoords(pirateHex.center.x, pirateHex.center.y);
+
+    pirateGroup.innerHTML = `
+      <!-- Hào quang cướp biển -->
+      <circle class="pirate-aura-halo" cx="${center.x}" cy="${center.y}" r="28" fill="none" stroke="#e74c3c" stroke-width="2.5" opacity="0"/>
+      <!-- Bóng tàu cướp biển trên mặt biển -->
+      <ellipse cx="${center.x}" cy="${center.y + 14}" rx="18" ry="7" fill="rgba(0,0,0,0.45)"/>
+      <!-- Thân thuyền đen (Pirate Ship Black Hull) -->
+      <path class="pirate-hull" d="
+        M ${center.x - 18} ${center.y + 6}
+        Q ${center.x} ${center.y + 19} ${center.x + 18} ${center.y + 6}
+        L ${center.x + 14} ${center.y + 1}
+        L ${center.x - 14} ${center.y + 1}
+        Z
+      " fill="#1c1c1c" stroke="#000000" stroke-width="1.8"/>
+      <!-- Cột buồm chính -->
+      <line x1="${center.x - 2}" y1="${center.y + 4}" x2="${center.x - 2}" y2="${center.y - 18}" stroke="#5a3d28" stroke-width="2.5"/>
+      <!-- Cánh buồm cướp biển -->
+      <path d="
+        M ${center.x - 2} ${center.y - 17}
+        Q ${center.x + 10} ${center.y - 9} ${center.x - 2} ${center.y - 2}
+        L ${center.x - 2} ${center.y - 17}
+        Z
+      " fill="#2d3436" stroke="#111111" stroke-width="1"/>
+      <!-- Cờ đầu lâu xương chéo (Jolly Roger) trên đỉnh cột buồm -->
+      <rect x="${center.x - 14}" y="${center.y - 21}" width="12" height="7" fill="#000000" rx="1"/>
+      <text x="${center.x - 8}" y="${center.y - 16}" font-size="6" text-anchor="middle" dominant-baseline="central" fill="#ffffff">☠️</text>
+    `;
+    pirateGroup.style.cursor = 'pointer';
+    pirateGroup.style.pointerEvents = this.isRobberInteractive ? 'auto' : 'none';
+
+    pirateGroup.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this.hasDragged) return;
+      if (this.options.onHexClick) this.options.onHexClick(this.board.pirateHexId);
+    });
+
+    this.svg.appendChild(pirateGroup);
+    this.pirateElement = pirateGroup;
+  }
+
+  /**
+   * Cập nhật vị trí Cướp Biển sang Hex biển mới
+   */
+  updatePiratePosition(targetHexId) {
+    const targetHex = this.board.hexes[targetHexId];
+    if (!targetHex) return;
+
+    Object.values(this.board.hexes).forEach(h => { h.hasPirate = false; });
+    targetHex.hasPirate = true;
+    this.board.pirateHexId = targetHexId;
+
+    if (this.pirateElement) {
+      this.pirateElement.remove();
+    }
+    this.renderPirate();
+  }
+
+  /**
    * Phân giải mã màu hợp lệ từ chuỗi, đối tượng color { hex } hoặc ID người chơi
    */
   resolveColor(colorInput, playerId = null) {
@@ -605,7 +693,65 @@ export class SvgBoardRenderer {
   }
 
   /**
-   * Vẽ 72 Cạnh (Edges) tương tác
+   * Vẽ con thuyền (Ship) mang màu người chơi, có thân thuyền, cột buồm và cánh buồm trắng
+   */
+  renderShipContent(container, shipData, p1, p2) {
+    container.innerHTML = '';
+    if (!shipData) return;
+
+    const color = this.resolveColor(shipData.color || shipData, shipData.playerId);
+
+    const midX = (p1.x + p2.x) / 2;
+    const midY = (p1.y + p2.y) / 2;
+    const angleRad = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+    const angleDeg = (angleRad * 180) / Math.PI;
+
+    const shipGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    shipGroup.setAttribute('transform', `translate(${midX}, ${midY}) rotate(${angleDeg})`);
+    shipGroup.setAttribute('class', 'ship-model');
+    shipGroup.setAttribute('pointer-events', 'none');
+
+    // 1. Bóng đổ của thân thuyền trên mặt nước
+    const shadow = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
+    shadow.setAttribute('cx', '0');
+    shadow.setAttribute('cy', '4');
+    shadow.setAttribute('rx', '18');
+    shadow.setAttribute('ry', '6');
+    shadow.setAttribute('fill', 'rgba(0, 0, 0, 0.35)');
+    shipGroup.appendChild(shadow);
+
+    // 2. Thân thuyền (Hull) có màu của người chơi
+    const hull = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    hull.setAttribute('d', 'M -16 -2 Q 0 -5 16 -2 L 13 5 Q 0 9 -13 5 Z');
+    hull.setAttribute('fill', color);
+    hull.setAttribute('stroke', '#1a252f');
+    hull.setAttribute('stroke-width', '1.8');
+    shipGroup.appendChild(hull);
+
+    // 3. Cột buồm (Mast)
+    const mast = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    mast.setAttribute('x1', '0');
+    mast.setAttribute('y1', '1');
+    mast.setAttribute('x2', '0');
+    mast.setAttribute('y2', '-14');
+    mast.setAttribute('stroke', '#2c3e50');
+    mast.setAttribute('stroke-width', '2');
+    mast.setAttribute('stroke-linecap', 'round');
+    shipGroup.appendChild(mast);
+
+    // 4. Cánh buồm (White Triangle Sail)
+    const sail = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    sail.setAttribute('d', 'M 0 -13 Q 8 -7 0 -2 Z');
+    sail.setAttribute('fill', '#fdfefe');
+    sail.setAttribute('stroke', '#7f8c8d');
+    sail.setAttribute('stroke-width', '1');
+    shipGroup.appendChild(sail);
+
+    container.appendChild(shipGroup);
+  }
+
+  /**
+   * Vẽ các Cạnh (Edges) tương tác (Đường & Tàu)
    */
   renderEdges() {
     const edgesGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -621,10 +767,14 @@ export class SvgBoardRenderer {
       edgeItem.setAttribute('class', 'edge-slot panzoom-exclude');
       edgeItem.setAttribute('data-edge-id', edge.id);
 
-      // 1. Nhóm hiển thị con đường (Road Visual Container)
+      // 1. Nhóm hiển thị con đường / con tàu (Road / Ship Visual Container)
       const roadNode = document.createElementNS('http://www.w3.org/2000/svg', 'g');
       roadNode.setAttribute('class', 'road-node');
-      this.renderRoadContent(roadNode, edge.road, p1, p2);
+      if (edge.ship) {
+        this.renderShipContent(roadNode, edge.ship, p1, p2);
+      } else if (edge.road) {
+        this.renderRoadContent(roadNode, edge.road, p1, p2);
+      }
       edgeItem.appendChild(roadNode);
 
       // 2. Nhóm hiển thị hover preview nét đứt khi rê chuột
@@ -644,10 +794,10 @@ export class SvgBoardRenderer {
       hitArea.setAttribute('stroke-linecap', 'round');
       hitArea.style.cursor = 'pointer';
 
-      // Hover effect: Kiểm tra động đường trên cạnh từ board state hiện tại
+      // Hover effect: Kiểm tra động đường/tàu trên cạnh từ board state hiện tại
       hitArea.addEventListener('mouseenter', () => {
-        const currentRoad = this.board?.edges?.[edge.id]?.road;
-        if (!currentRoad) {
+        const currentEdge = this.board?.edges?.[edge.id];
+        if (!currentEdge?.road && !currentEdge?.ship) {
           const hoverLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
           hoverLine.setAttribute('x1', p1.x);
           hoverLine.setAttribute('y1', p1.y);
@@ -694,10 +844,38 @@ export class SvgBoardRenderer {
         playerId: playerId || edge.road?.playerId || null
       };
       edge.road = roadObj;
+      edge.ship = null;
       this.renderRoadContent(elemObj.roadNode, roadObj, elemObj.p1, elemObj.p2);
     } else {
       edge.road = null;
-      elemObj.roadNode.innerHTML = '';
+      if (!edge.ship) {
+        elemObj.roadNode.innerHTML = '';
+      }
+    }
+  }
+
+  /**
+   * Cập nhật tàu trên cạnh (Ship)
+   */
+  updateShip(edgeId, playerColor, playerId = null) {
+    const edge = this.board?.edges?.[edgeId];
+    const elemObj = this.edgeElements.get(edgeId);
+    if (!edge || !elemObj) return;
+
+    if (playerColor || playerId) {
+      const color = this.resolveColor(playerColor, playerId || edge.ship?.playerId);
+      const shipObj = {
+        color,
+        playerId: playerId || edge.ship?.playerId || null
+      };
+      edge.ship = shipObj;
+      edge.road = null;
+      this.renderShipContent(elemObj.roadNode, shipObj, elemObj.p1, elemObj.p2);
+    } else {
+      edge.ship = null;
+      if (!edge.road) {
+        elemObj.roadNode.innerHTML = '';
+      }
     }
   }
 
@@ -740,10 +918,21 @@ export class SvgBoardRenderer {
       });
     }
 
-    // 3. Cập nhật tất cả các con đường trên cạnh (Road)
+    // 3. Cập nhật tất cả các con đường hoặc con tàu trên cạnh
     if (boardData.edges) {
       Object.values(boardData.edges).forEach(e => {
-        if (e.road) {
+        if (e.ship) {
+          if (prevSnapshot?.edges) {
+            const oldShip = prevSnapshot.edges[e.id]?.ship;
+            if (!oldShip && e.ship) {
+              if (this.options.onShipPlaced) {
+                this.options.onShipPlaced(e.id, e.ship);
+              }
+            }
+          }
+          const color = e.ship.color || boardData.players?.[e.ship.playerId]?.color || '#e74c3c';
+          this.updateShip(e.id, color, e.ship.playerId);
+        } else if (e.road) {
           if (prevSnapshot?.edges) {
             const oldRoad = prevSnapshot.edges[e.id]?.road;
             if (!oldRoad && e.road) {
@@ -756,17 +945,22 @@ export class SvgBoardRenderer {
           this.updateRoad(e.id, color, e.road.playerId);
         } else {
           this.updateRoad(e.id, null);
+          this.updateShip(e.id, null);
         }
       });
+    }
+
+    // 4. Cập nhật vị trí Cướp Biển (Seafarers)
+    if (boardData.pirateHexId) {
+      this.updatePiratePosition(boardData.pirateHexId);
     }
 
     // Lưu snapshot mới
     this.lastBoardSnapshot = {
       robberHexId: boardData.robberHexId,
+      pirateHexId: boardData.pirateHexId,
       vertices: Object.fromEntries(Object.entries(boardData.vertices || {}).map(([id, v]) => [id, { building: v.building ? { ...v.building } : null }])),
-      edges: Object.fromEntries(Object.entries(boardData.edges || {}).map(([id, e]) => [id, { road: e.road ? { ...e.road } : null }]))
-    };
-
+      edges: Object.fromEntries(Object.entries(boardData.edges || {}).map(([id, e]) => [id, { road: e.road ? { ...e.road } : null, ship: e.ship ? { ...e.ship } : null }]))
     this.board = boardData;
   }
 
@@ -786,7 +980,7 @@ export class SvgBoardRenderer {
 
       // Điểm hiển thị công trình (Building Node)
       const buildingNode = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-      this.renderBuildingContent(buildingNode, vertex.building, p);
+      this.renderBuildingContent(buildingNode, vertex.building, p, vertex.id);
       vertexItem.appendChild(buildingNode);
 
       // Vùng tương tác chuột (Hit area bán kính 16px)
@@ -833,11 +1027,42 @@ export class SvgBoardRenderer {
   /**
    * Vẽ hình dạng Settlement hoặc City
    */
-  renderBuildingContent(container, building, point) {
+  renderBuildingContent(container, building, point, vertexId = null) {
     container.innerHTML = '';
     if (!building) return;
 
     const color = building.color || '#e74c3c';
+
+    // Nếu là công trình trên đảo mới trong Seafarers -> Vẽ token khám phá (+2 VP)
+    if (this.isSeafarers && vertexId) {
+      const v = this.board.vertices[vertexId];
+      const isForeign = v?.adjacentHexIds?.some(hId => {
+        const h = this.board.hexes[hId];
+        return h && h.islandId && h.islandId !== 'main';
+      });
+      if (isForeign) {
+        const chit = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        chit.setAttribute('cx', point.x);
+        chit.setAttribute('cy', point.y + 7);
+        chit.setAttribute('r', '10.5');
+        chit.setAttribute('fill', '#f1c40f');
+        chit.setAttribute('stroke', '#d35400');
+        chit.setAttribute('stroke-width', '1.5');
+        chit.setAttribute('filter', 'url(#shadowToken)');
+        container.appendChild(chit);
+
+        const chitText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        chitText.setAttribute('x', point.x);
+        chitText.setAttribute('y', point.y + 7);
+        chitText.setAttribute('text-anchor', 'middle');
+        chitText.setAttribute('dominant-baseline', 'central');
+        chitText.setAttribute('font-size', '8');
+        chitText.setAttribute('font-weight', '900');
+        chitText.setAttribute('fill', '#962d00');
+        chitText.textContent = '+2';
+        container.appendChild(chitText);
+      }
+    }
 
     if (building.type === 'settlement') {
       // Hình ngôi nhà (Settlement)
@@ -885,7 +1110,7 @@ export class SvgBoardRenderer {
     if (!vertex || !elemObj) return;
 
     vertex.building = buildingData; // { type: 'settlement' | 'city', color: string }
-    this.renderBuildingContent(elemObj.buildingNode, buildingData, elemObj.point);
+    this.renderBuildingContent(elemObj.buildingNode, buildingData, elemObj.point, vertexId);
   }
 
   /**
@@ -1147,13 +1372,16 @@ export class SvgBoardRenderer {
           }
         }
 
-        // 3. Quy tắc kết nối đường (chỉ áp dụng ở lượt thường, không áp dụng ở Setup)
+        // 3. Quy tắc kết nối đường hoặc tàu (chỉ áp dụng ở lượt thường, không áp dụng ở Setup)
         if (isValid && !isSetupPhase) {
-          const hasMyRoad = v.adjacentEdgeIds.some(eId => {
+          const hasMyRoadOrShip = v.adjacentEdgeIds.some(eId => {
             const edge = this.board.edges[eId];
-            return edge && edge.road && edge.road.playerId === playerId;
+            return edge && (
+              (edge.road && edge.road.playerId === playerId) ||
+              (edge.ship && edge.ship.playerId === playerId)
+            );
           });
-          if (!hasMyRoad) {
+          if (!hasMyRoadOrShip) {
             isValid = false;
           }
         }
@@ -1225,39 +1453,134 @@ export class SvgBoardRenderer {
 
         let isValid = true;
 
-        // Đã có đường xây rồi -> Không bao giờ vẽ đè preview lên đường đã có
-        if (edge.road !== null) {
+        // Đã có đường hoặc tàu xây rồi
+        if (edge.road !== null || edge.ship !== null) {
           return;
         }
 
-        if (isSetupPhase) {
-          if (options.setupSettlementVertexId) {
-            isValid = edge.vertexIds.includes(options.setupSettlementVertexId);
+        // Trong Seafarers: Đường bộ không được xây giữa 2 ô biển thuần túy
+        if (this.isSeafarers) {
+          const isSeaEdge = edge.adjacentHexIds && edge.adjacentHexIds.length > 0 &&
+            edge.adjacentHexIds.every(hId => this.board.hexes[hId]?.terrain === 'sea');
+          if (isSeaEdge) {
+            isValid = false;
+          }
+        }
+
+        if (isValid) {
+          if (isSetupPhase) {
+            if (options.setupSettlementVertexId) {
+              isValid = edge.vertexIds.includes(options.setupSettlementVertexId);
+            } else {
+              isValid = edge.vertexIds.some(vId => this.board.vertices[vId]?.building?.playerId === playerId);
+            }
           } else {
-            isValid = edge.vertexIds.some(vId => this.board.vertices[vId]?.building?.playerId === playerId);
+            let isConnected = false;
+            for (const vId of edge.vertexIds) {
+              const v = this.board.vertices[vId];
+              if (!v) continue;
+              if (v.building && v.building.playerId === playerId) {
+                isConnected = true;
+                break;
+              }
+              if (v.building && v.building.playerId !== playerId) {
+                continue; // Bị công trình đối thủ chặn
+              }
+              const hasAdjRoad = v.adjacentEdgeIds.some(adjEId => {
+                if (adjEId === eId) return false;
+                return this.board.edges[adjEId]?.road?.playerId === playerId;
+              });
+              if (hasAdjRoad) {
+                isConnected = true;
+                break;
+              }
+            }
+            isValid = isConnected;
           }
+        }
+
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', p1.x);
+        line.setAttribute('y1', p1.y);
+        line.setAttribute('x2', p2.x);
+        line.setAttribute('y2', p2.y);
+        line.setAttribute('pointer-events', 'none');
+
+        if (isValid) {
+          line.setAttribute('class', 'drop-preview-line valid');
+          line.setAttribute('stroke', 'rgba(46, 204, 113, 0.82)');
+          line.setAttribute('stroke-width', '8.5');
+          line.setAttribute('stroke-linecap', 'round');
         } else {
-          let isConnected = false;
-          for (const vId of edge.vertexIds) {
-            const v = this.board.vertices[vId];
-            if (!v) continue;
-            if (v.building && v.building.playerId === playerId) {
-              isConnected = true;
-              break;
+          line.setAttribute('class', 'drop-preview-line invalid');
+          line.setAttribute('stroke', 'rgba(231, 76, 60, 0.45)');
+          line.setAttribute('stroke-width', '4.5');
+          line.setAttribute('stroke-linecap', 'round');
+          line.setAttribute('stroke-dasharray', '4 4');
+        }
+
+        elem.item.appendChild(line);
+      });
+    } else if (type === 'ship') {
+      this.edgeElements.forEach((elem, eId) => {
+        const edge = this.board.edges[eId];
+        if (!edge) return;
+
+        const v1 = this.board.vertices[edge.vertexIds[0]];
+        const v2 = this.board.vertices[edge.vertexIds[1]];
+        if (!v1 || !v2) return;
+
+        const p1 = toSvgCoords(v1.x, v1.y);
+        const p2 = toSvgCoords(v2.x, v2.y);
+
+        let isValid = true;
+
+        // Đã có đường hoặc tàu xây rồi
+        if (edge.road !== null || edge.ship !== null) {
+          return;
+        }
+
+        // Chỉ được đóng trên cạnh biển hoặc ven biển
+        const touchesSea = edge.adjacentHexIds && edge.adjacentHexIds.some(hId => this.board.hexes[hId]?.terrain === 'sea');
+        if (!touchesSea) {
+          isValid = false;
+        }
+
+        // Không bị Cướp Biển phong tỏa
+        if (isValid && this.board.pirateHexId && edge.adjacentHexIds.includes(this.board.pirateHexId)) {
+          isValid = false;
+        }
+
+        if (isValid) {
+          if (isSetupPhase) {
+            if (options.setupSettlementVertexId) {
+              isValid = edge.vertexIds.includes(options.setupSettlementVertexId);
+            } else {
+              isValid = edge.vertexIds.some(vId => this.board.vertices[vId]?.building?.playerId === playerId);
             }
-            if (v.building && v.building.playerId !== playerId) {
-              continue; // Bị công trình đối thủ chặn
+          } else {
+            let isConnected = false;
+            for (const vId of edge.vertexIds) {
+              const v = this.board.vertices[vId];
+              if (!v) continue;
+              if (v.building && v.building.playerId === playerId) {
+                isConnected = true;
+                break;
+              }
+              if (v.building && v.building.playerId !== playerId) {
+                continue;
+              }
+              const hasAdjShip = v.adjacentEdgeIds.some(adjEId => {
+                if (adjEId === eId) return false;
+                return this.board.edges[adjEId]?.ship?.playerId === playerId;
+              });
+              if (hasAdjShip) {
+                isConnected = true;
+                break;
+              }
             }
-            const hasAdjRoad = v.adjacentEdgeIds.some(adjEId => {
-              if (adjEId === eId) return false;
-              return this.board.edges[adjEId]?.road?.playerId === playerId;
-            });
-            if (hasAdjRoad) {
-              isConnected = true;
-              break;
-            }
+            isValid = isConnected;
           }
-          isValid = isConnected;
         }
 
         const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');

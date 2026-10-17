@@ -10,12 +10,18 @@
  * - Công trình của đối thủ trên đỉnh sẽ chặn đứng đường đi qua đỉnh đó.
  */
 export function calculateLongestRoad(board, playerId) {
-  // Lấy danh sách tất cả các cạnh thuộc sở hữu của người chơi
+  // Lấy danh sách tất cả các cạnh thuộc sở hữu của người chơi (Đường bộ hoặc Tàu thuyền)
   const playerEdges = Object.values(board.edges).filter(
-    e => e.road && e.road.playerId === playerId
+    e => (e.road && e.road.playerId === playerId) || (e.ship && e.ship.playerId === playerId)
   );
 
   if (playerEdges.length === 0) return 0;
+
+  function getEdgeType(edge) {
+    if (edge.road && edge.road.playerId === playerId) return 'road';
+    if (edge.ship && edge.ship.playerId === playerId) return 'ship';
+    return null;
+  }
 
   // Thu thập tất cả các đỉnh đầu mút liên quan đến các cạnh của người chơi
   const candidateVertices = new Set();
@@ -27,7 +33,7 @@ export function calculateLongestRoad(board, playerId) {
   let maxTrailLength = 0;
 
   // Hàm DFS duyệt đường đi liên tục không lặp cạnh
-  function dfs(currentVId, visitedEdgeIds) {
+  function dfs(currentVId, visitedEdgeIds, lastEdgeType) {
     if (visitedEdgeIds.size > maxTrailLength) {
       maxTrailLength = visitedEdgeIds.size;
     }
@@ -46,14 +52,25 @@ export function calculateLongestRoad(board, playerId) {
       if (visitedEdgeIds.has(edgeId)) continue;
 
       const edge = board.edges[edgeId];
-      if (!edge || !edge.road || edge.road.playerId !== playerId) continue;
+      if (!edge) continue;
+      const currentEdgeType = getEdgeType(edge);
+      if (!currentEdgeType) continue;
+
+      // Luật Seafarers: Đường bộ và Tàu thuyền không thể nối trực tiếp với nhau.
+      // Muốn chuyển từ Đường ra Biển (hoặc từ Biển lên Đất liền),
+      // bắt buộc phải có Nhà/Thành phố của mình tại giao điểm bờ biển đó!
+      if (lastEdgeType && lastEdgeType !== currentEdgeType) {
+        if (!vertex.building || vertex.building.playerId !== playerId) {
+          continue; // Không thể chuyển đổi giữa Đường và Tàu nếu không có nhà/thành phố của mình ở đỉnh này
+        }
+      }
 
       // Xác định đỉnh ở đầu kia của cạnh
       const nextVId = (edge.vertexIds[0] === currentVId) ? edge.vertexIds[1] : edge.vertexIds[0];
 
       // Đánh dấu cạnh đã đi và tiếp tục đệ quy
       visitedEdgeIds.add(edgeId);
-      dfs(nextVId, visitedEdgeIds);
+      dfs(nextVId, visitedEdgeIds, currentEdgeType);
       // Quay lui (Backtrack)
       visitedEdgeIds.delete(edgeId);
     }
@@ -61,7 +78,7 @@ export function calculateLongestRoad(board, playerId) {
 
   // Duyệt DFS xuất phát từ mọi đỉnh tiềm năng
   for (const startVId of candidateVertices) {
-    dfs(startVId, new Set());
+    dfs(startVId, new Set(), null);
   }
 
   return maxTrailLength;
@@ -224,6 +241,11 @@ export function calculateVictoryPoints(player, board) {
     player.devCards.forEach(card => {
       if (card.type === 'victory_point') hiddenVP += 1;
     });
+  }
+
+  // 5. Điểm thưởng Khám phá Đảo mới trong Seafarers (2 VP đặc biệt cho mỗi đảo mới khám phá)
+  if (player.foreignIslandsSettled && Array.isArray(player.foreignIslandsSettled)) {
+    publicPoints += player.foreignIslandsSettled.length * 2;
   }
 
   const totalPoints = publicPoints + hiddenVP;
