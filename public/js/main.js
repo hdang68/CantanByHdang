@@ -1,8 +1,8 @@
 // Main Frontend Controller - Modern 3-Column Tabletop, Drag-and-Drop & Particle Animations
-import { initSocket, measurePing, emitAsync } from './socket.js';
-import { SvgBoardRenderer } from './board/svgRenderer.js';
-import { BoardInteractions } from './board/interactions.js';
-import { sound } from './audio/soundEngine.js';
+import { initSocket, measurePing, emitAsync } from './socket.js?v=20261018b';
+import { SvgBoardRenderer } from './board/svgRenderer.js?v=20261018b';
+import { BoardInteractions } from './board/interactions.js?v=20261018b';
+import { sound } from './audio/soundEngine.js?v=20261018b';
 import {
   animateHarvestProduction,
   animateSpendResources,
@@ -14,7 +14,7 @@ import {
   spawnFlyingItem,
   spawnFlyingChip,
   getTableCenterPos
-} from './animations.js';
+} from './animations.js?v=20261018b';
 
 // Trạng thái cục bộ của Client
 const state = {

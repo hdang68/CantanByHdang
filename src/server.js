@@ -20,9 +20,19 @@ const io = new Server(server, {
   }
 });
 
-// Phục vụ các file tĩnh trong thư mục public
+// Phục vụ các file tĩnh trong thư mục public (tắt cache để luôn nhận cập nhật mới nhất)
 const publicDir = path.join(__dirname, '..', 'public');
-app.use(express.static(publicDir));
+app.use(express.static(publicDir, {
+  etag: false,
+  maxAge: 0,
+  setHeaders: (res, filePath) => {
+    if (filePath.endsWith('.js') || filePath.endsWith('.html') || filePath.endsWith('.css')) {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
+    }
+  }
+}));
 
 // Route kiểm tra trạng thái sức khỏe của Server (Health Check)
 app.get('/health', (req, res) => {

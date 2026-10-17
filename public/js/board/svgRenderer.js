@@ -961,6 +961,7 @@ export class SvgBoardRenderer {
       pirateHexId: boardData.pirateHexId,
       vertices: Object.fromEntries(Object.entries(boardData.vertices || {}).map(([id, v]) => [id, { building: v.building ? { ...v.building } : null }])),
       edges: Object.fromEntries(Object.entries(boardData.edges || {}).map(([id, e]) => [id, { road: e.road ? { ...e.road } : null, ship: e.ship ? { ...e.ship } : null }]))
+    };
     this.board = boardData;
   }
 
