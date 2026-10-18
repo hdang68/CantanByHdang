@@ -19,11 +19,11 @@ export const BOARD_CONFIG_6P = {
 };
 
 export const BOARD_CONFIG_SEAFARERS = {
-  HEX_RADIUS: 54,      // Bán kính mỗi ô lục giác cho Seafarers 48 ô
-  BOARD_WIDTH: 1080,   // Kích thước viewBox SVG Seafarers
-  BOARD_HEIGHT: 920,
-  CENTER_X: 540,       // Tâm của bàn cờ Seafarers
-  CENTER_Y: 460
+  HEX_RADIUS: 52,      // Bán kính mỗi ô lục giác cho Seafarers 48 ô
+  BOARD_WIDTH: 1160,   // Kích thước viewBox SVG Seafarers
+  BOARD_HEIGHT: 1000,
+  CENTER_X: 580,       // Tâm của bàn cờ Seafarers
+  CENTER_Y: 500
 };
 
 export function getActiveBoardConfig(is56 = false, isSeafarers = false) {

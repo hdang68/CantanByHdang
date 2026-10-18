@@ -225,7 +225,7 @@ export function buildBaseTopology(coords = HEX_AXIAL_COORDS, R = 100, options = 
 
   const is6P = (coords.length === 30);
   const isSeafarers = Boolean(options.isSeafarers || coords.some(c => c.islandId || c.terrain === 'sea'));
-  const centerOffset = options.centerOffset || (isSeafarers ? { x: 151.55 * (R / 50), y: 75 * (R / 50) } : { x: 0, y: 0 });
+  const centerOffset = options.centerOffset || (isSeafarers ? { x: 303.11 * (R / 100), y: 150 * (R / 100) } : { x: 0, y: 0 });
 
   // Bước 1: Khởi tạo Hexes và xác định các đỉnh, cạnh
   coords.forEach((coord, hexIndex) => {
@@ -622,7 +622,7 @@ export function is56Board(board) {
  * Tạo bản đồ Seafarers Tiêu chuẩn (Scenario 1: Heading for New Shores)
  */
 export function createSeafarersStandardBoard() {
-  const topology = buildBaseTopology(HEX_AXIAL_COORDS_SEAFARERS, 50, { isSeafarers: true });
+  const topology = buildBaseTopology(HEX_AXIAL_COORDS_SEAFARERS, 100, { isSeafarers: true });
   const board = {
     hexes: topology.hexes,
     vertices: topology.vertices,
@@ -676,7 +676,7 @@ export function createSeafarersStandardBoard() {
  * Giữ nguyên vị trí các đảo và vùng biển, xáo trộn tài nguyên và số đảm bảo 6 và 8 không kề nhau.
  */
 export function createSeafarersRandomBoard() {
-  const topology = buildBaseTopology(HEX_AXIAL_COORDS_SEAFARERS, 50, { isSeafarers: true });
+  const topology = buildBaseTopology(HEX_AXIAL_COORDS_SEAFARERS, 100, { isSeafarers: true });
   const board = {
     hexes: topology.hexes,
     vertices: topology.vertices,
@@ -718,6 +718,7 @@ export function createSeafarersRandomBoard() {
     const shuffledOuterTerrains = shuffle(outerTerrains);
     const shuffledOuterNumbers = shuffle(outerNumbers);
 
+    let mainTerrIdx = 0;
     let mainNumIdx = 0;
     let outerNumIdx = 0;
     let outerTerrIdx = 0;
@@ -730,7 +731,7 @@ export function createSeafarersRandomBoard() {
       hex.islandId = coord.islandId || null;
 
       if (coord.islandId === 'main') {
-        const terrainId = shuffledMainTerrains[idx];
+        const terrainId = shuffledMainTerrains[mainTerrIdx++];
         hex.terrain = terrainId;
         if (terrainId === 'desert') {
           hex.diceNumber = null;

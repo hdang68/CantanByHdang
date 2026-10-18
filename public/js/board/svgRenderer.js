@@ -192,7 +192,7 @@ export class SvgBoardRenderer {
     const oceanCircle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
     oceanCircle.setAttribute('cx', this.config.CENTER_X);
     oceanCircle.setAttribute('cy', this.config.CENTER_Y);
-    oceanCircle.setAttribute('r', this.config.HEX_RADIUS * (this.isSeafarers ? 8.5 : (this.is56 ? 6.8 : 5.2)));
+    oceanCircle.setAttribute('r', this.config.HEX_RADIUS * (this.isSeafarers ? 11.5 : (this.is56 ? 6.8 : 5.2)));
     oceanCircle.setAttribute('fill', 'url(#pattern-ocean)');
     oceanGroup.appendChild(oceanCircle);
 
@@ -200,7 +200,7 @@ export class SvgBoardRenderer {
     const waveRing = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
     waveRing.setAttribute('cx', this.config.CENTER_X);
     waveRing.setAttribute('cy', this.config.CENTER_Y);
-    waveRing.setAttribute('r', this.config.HEX_RADIUS * (this.isSeafarers ? 7.6 : (this.is56 ? 6.0 : 4.6)));
+    waveRing.setAttribute('r', this.config.HEX_RADIUS * (this.isSeafarers ? 10.2 : (this.is56 ? 6.0 : 4.6)));
     waveRing.setAttribute('fill', 'none');
     waveRing.setAttribute('stroke', 'rgba(255, 255, 255, 0.15)');
     waveRing.setAttribute('stroke-width', '4');
@@ -228,8 +228,8 @@ export class SvgBoardRenderer {
       const midY = (p1.y + p2.y) / 2;
 
       // Vector hướng ra phía ngoài biển từ tâm đảo chính
-      const islandCenterX = this.isSeafarers ? toSvgCoords(-151.55, -75).x : this.config.CENTER_X;
-      const islandCenterY = this.isSeafarers ? toSvgCoords(-151.55, -75).y : this.config.CENTER_Y;
+      const islandCenterX = this.isSeafarers ? toSvgCoords(-303.11, -150).x : this.config.CENTER_X;
+      const islandCenterY = this.isSeafarers ? toSvgCoords(-303.11, -150).y : this.config.CENTER_Y;
       const dx = midX - islandCenterX;
       const dy = midY - islandCenterY;
       const dist = Math.sqrt(dx * dx + dy * dy);
