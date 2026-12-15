@@ -1,39 +1,129 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="100%" height="100%">
   <defs>
-    <radialGradient id="tableVignette" cx="50%" cy="50%" r="70%">
-      <stop offset="30%" stop-color="#241913"/>
-      <stop offset="70%" stop-color="#18100c"/>
-      <stop offset="100%" stop-color="#0a0604"/>
-    </radialGradient>
-    <linearGradient id="woodPlankGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#3a271d" stop-opacity="0.3"/>
-      <stop offset="50%" stop-color="#2a1b14" stop-opacity="0.1"/>
-      <stop offset="100%" stop-color="#170e0a" stop-opacity="0.4"/>
+    <!-- Individual Plank Base Gradients (Warm Oak & Walnut tones) -->
+    <linearGradient id="plankGrad1" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#4a2c1d"/>
+      <stop offset="50%" stop-color="#5a3726"/>
+      <stop offset="100%" stop-color="#3d2215"/>
     </linearGradient>
+    <linearGradient id="plankGrad2" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#442718"/>
+      <stop offset="50%" stop-color="#53311f"/>
+      <stop offset="100%" stop-color="#381d11"/>
+    </linearGradient>
+    <linearGradient id="plankGrad3" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#513020"/>
+      <stop offset="50%" stop-color="#623c2a"/>
+      <stop offset="100%" stop-color="#432517"/>
+    </linearGradient>
+    <linearGradient id="plankGrad4" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#4c2c1c"/>
+      <stop offset="50%" stop-color="#5b3724"/>
+      <stop offset="100%" stop-color="#3e2114"/>
+    </linearGradient>
+
+    <!-- Warm Table Center Spotlight & Vignette -->
+    <radialGradient id="tableLight" cx="50%" cy="48%" r="65%">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.22"/>
+      <stop offset="35%" stop-color="#d97706" stop-opacity="0.10"/>
+      <stop offset="70%" stop-color="#1c0f08" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#0a0503" stop-opacity="0.85"/>
+    </radialGradient>
   </defs>
 
-  <!-- Table Base -->
-  <rect width="1920" height="1080" fill="url(#tableVignette)"/>
+  <!-- 8 Horizontal Hardwood Planks -->
+  <!-- Plank 1 (y: 0 - 135) -->
+  <rect x="0" y="0" width="1920" height="135" fill="url(#plankGrad1)"/>
+  <!-- Plank 2 (y: 135 - 270) -->
+  <rect x="0" y="135" width="1920" height="135" fill="url(#plankGrad2)"/>
+  <!-- Plank 3 (y: 270 - 405) -->
+  <rect x="0" y="270" width="1920" height="135" fill="url(#plankGrad3)"/>
+  <!-- Plank 4 (y: 405 - 540) -->
+  <rect x="0" y="405" width="1920" height="135" fill="url(#plankGrad4)"/>
+  <!-- Plank 5 (y: 540 - 675) -->
+  <rect x="0" y="540" width="1920" height="135" fill="url(#plankGrad1)"/>
+  <!-- Plank 6 (y: 675 - 810) -->
+  <rect x="0" y="675" width="1920" height="135" fill="url(#plankGrad3)"/>
+  <!-- Plank 7 (y: 810 - 945) -->
+  <rect x="0" y="810" width="1920" height="135" fill="url(#plankGrad2)"/>
+  <!-- Plank 8 (y: 945 - 1080) -->
+  <rect x="0" y="945" width="1920" height="135" fill="url(#plankGrad4)"/>
 
-  <!-- Wood Planks Lines -->
-  <g stroke="#140c08" stroke-width="2" opacity="0.6">
-    <line x1="0" y1="180" x2="1920" y2="180"/>
-    <line x1="0" y1="360" x2="1920" y2="360"/>
-    <line x1="0" y1="540" x2="1920" y2="540"/>
-    <line x1="0" y1="720" x2="1920" y2="720"/>
-    <line x1="0" y1="900" x2="1920" y2="900"/>
+  <!-- Wood Grain Organic Lines (Vân gỗ uốn lượn tự nhiên) -->
+  <g stroke="rgba(255, 220, 180, 0.05)" stroke-width="1.8" fill="none">
+    <!-- Plank 1 Grain -->
+    <path d="M 0 45 Q 480 30 960 55 T 1920 40"/>
+    <path d="M 0 85 Q 520 95 1100 70 T 1920 90"/>
+    <!-- Plank 2 Grain -->
+    <path d="M 0 170 Q 350 185 850 160 T 1920 180"/>
+    <path d="M 0 220 Q 600 200 1200 230 T 1920 210"/>
+    <ellipse cx="650" cy="200" rx="80" ry="15" stroke="rgba(0,0,0,0.12)" stroke-width="1.5"/>
+    <ellipse cx="650" cy="200" rx="40" ry="7" stroke="rgba(0,0,0,0.18)" stroke-width="1.5"/>
+    <!-- Plank 3 Grain -->
+    <path d="M 0 310 Q 400 330 900 300 T 1920 325"/>
+    <path d="M 0 360 Q 700 345 1350 370 T 1920 350"/>
+    <!-- Plank 4 Grain -->
+    <path d="M 0 445 Q 500 430 1000 460 T 1920 440"/>
+    <path d="M 0 495 Q 650 515 1250 485 T 1920 505"/>
+    <ellipse cx="1400" cy="470" rx="95" ry="18" stroke="rgba(0,0,0,0.12)" stroke-width="1.5"/>
+    <ellipse cx="1400" cy="470" rx="45" ry="8" stroke="rgba(0,0,0,0.18)" stroke-width="1.5"/>
+    <!-- Plank 5 Grain -->
+    <path d="M 0 580 Q 450 600 950 575 T 1920 595"/>
+    <path d="M 0 630 Q 750 610 1300 640 T 1920 620"/>
+    <!-- Plank 6 Grain -->
+    <path d="M 0 715 Q 350 700 850 730 T 1920 710"/>
+    <path d="M 0 765 Q 600 780 1150 755 T 1920 770"/>
+    <!-- Plank 7 Grain -->
+    <path d="M 0 850 Q 500 835 1050 865 T 1920 845"/>
+    <path d="M 0 900 Q 700 920 1400 890 T 1920 910"/>
+    <!-- Plank 8 Grain -->
+    <path d="M 0 985 Q 400 1005 920 975 T 1920 995"/>
+    <path d="M 0 1035 Q 650 1020 1200 1045 T 1920 1030"/>
   </g>
 
-  <!-- Wood Grain Highlights -->
-  <g stroke="rgba(255,255,255,0.02)" stroke-width="1.5" fill="none">
-    <path d="M 0 90 Q 500 80 1000 95 Q 1500 110 1920 85"/>
-    <path d="M 0 270 Q 600 285 1200 260 Q 1600 250 1920 275"/>
-    <path d="M 0 450 Q 400 440 900 460 Q 1400 440 1920 455"/>
-    <path d="M 0 630 Q 700 645 1300 620 Q 1700 630 1920 625"/>
-    <path d="M 0 810 Q 500 795 1100 820 Q 1600 810 1920 815"/>
-    <path d="M 0 990 Q 600 1005 1200 985 Q 1700 990 1920 995"/>
+  <!-- Dark Grain Undertones -->
+  <g stroke="rgba(0, 0, 0, 0.15)" stroke-width="2" fill="none">
+    <path d="M 0 65 Q 600 80 1200 55 T 1920 70"/>
+    <path d="M 0 195 Q 450 180 1050 205 T 1920 190"/>
+    <path d="M 0 335 Q 550 355 1150 325 T 1920 340"/>
+    <path d="M 0 470 Q 700 450 1400 480 T 1920 460"/>
+    <path d="M 0 605 Q 400 625 900 595 T 1920 615"/>
+    <path d="M 0 740 Q 650 725 1250 750 T 1920 735"/>
+    <path d="M 0 875 Q 500 895 1100 865 T 1920 885"/>
+    <path d="M 0 1010 Q 750 990 1350 1020 T 1920 1005"/>
   </g>
 
-  <!-- Warm Center Spotlight (Where board sits) -->
-  <circle cx="960" cy="540" r="600" fill="rgba(230, 126, 34, 0.04)" filter="blur(40px)"/>
+  <!-- Plank Seam Grooves (Rãnh ghép giữa các thanh gỗ) -->
+  <g>
+    <!-- Seam 1 -->
+    <line x1="0" y1="135" x2="1920" y2="135" stroke="#1c0e07" stroke-width="3.5"/>
+    <line x1="0" y1="136.5" x2="1920" y2="136.5" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+
+    <!-- Seam 2 -->
+    <line x1="0" y1="270" x2="1920" y2="270" stroke="#1c0e07" stroke-width="3.5"/>
+    <line x1="0" y1="271.5" x2="1920" y2="271.5" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+
+    <!-- Seam 3 -->
+    <line x1="0" y1="405" x2="1920" y2="405" stroke="#1c0e07" stroke-width="3.5"/>
+    <line x1="0" y1="406.5" x2="1920" y2="406.5" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+
+    <!-- Seam 4 -->
+    <line x1="0" y1="540" x2="1920" y2="540" stroke="#1c0e07" stroke-width="3.5"/>
+    <line x1="0" y1="541.5" x2="1920" y2="541.5" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+
+    <!-- Seam 5 -->
+    <line x1="0" y1="675" x2="1920" y2="675" stroke="#1c0e07" stroke-width="3.5"/>
+    <line x1="0" y1="676.5" x2="1920" y2="676.5" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+
+    <!-- Seam 6 -->
+    <line x1="0" y1="810" x2="1920" y2="810" stroke="#1c0e07" stroke-width="3.5"/>
+    <line x1="0" y1="811.5" x2="1920" y2="811.5" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+
+    <!-- Seam 7 -->
+    <line x1="0" y1="945" x2="1920" y2="945" stroke="#1c0e07" stroke-width="3.5"/>
+    <line x1="0" y1="946.5" x2="1920" y2="946.5" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+  </g>
+
+  <!-- Ambient Light Spotlight & Table Vignette -->
+  <rect width="1920" height="1080" fill="url(#tableLight)"/>
 </svg>

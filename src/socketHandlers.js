@@ -10,6 +10,8 @@ import {
   setStandardRoomBoard,
   toggleRoom56Extension,
   setRoomGameMode,
+  setRoomScenario,
+  setRoomGameType,
   changePlayerColor
 } from './rooms.js';
 import { executePlayerTrade, createTradeOffer } from './game/trading.js';
@@ -293,13 +295,67 @@ export function setupSocketHandlers(io) {
         }
 
         const publicView = getRoomPublicView(result.room);
-        const modeLabel = result.gameMode === 'seafarers' ? 'Thủy thủ / Seafarers (12 điểm)' : 'Cơ bản (10 điểm)';
+        const modeLabel = result.gameMode === 'seafarers'
+          ? `Thủy thủ / Seafarers (${result.targetVictoryPoints} điểm)`
+          : `Cơ bản (${result.targetVictoryPoints} điểm)`;
         console.log(`[Room] Chủ phòng đã chọn chế độ chơi phòng ${roomId}: ${modeLabel}`);
         io.to(roomId).emit('room:state', publicView);
         cb({ success: true, room: publicView, gameMode: result.gameMode, targetVictoryPoints: result.targetVictoryPoints });
       } catch (err) {
         console.error('[Room] Lỗi đổi chế độ chơi:', err);
         cb({ success: false, error: err.message || 'Không thể đổi chế độ chơi lúc này.' });
+      }
+    });
+
+    // 3C5. Chọn kịch bản Seafarers (Scenario 1 hoặc Scenario 2) (Chỉ chủ phòng)
+    socket.on('room:set_scenario', (data, callback) => {
+      const cb = getCallback(data, callback);
+      try {
+        const roomId = socket.data.roomId;
+        if (!roomId) {
+          return cb({ success: false, error: 'Bạn chưa vào phòng.' });
+        }
+        const scenario = data?.scenario || 'heading_for_new_shores';
+        const result = setRoomScenario(roomId, socket.id, scenario);
+        if (!result.success) {
+          return cb(result);
+        }
+
+        const publicView = getRoomPublicView(result.room);
+        const scenarioName = result.scenario === 'the_four_islands'
+          ? `Kịch bản 2: Bốn hòn đảo (${result.targetVictoryPoints} điểm)`
+          : `Kịch bản 1: Heading for New Shores (${result.targetVictoryPoints} điểm)`;
+        console.log(`[Room] Chủ phòng đã chọn kịch bản Seafarers phòng ${roomId}: ${scenarioName}`);
+        io.to(roomId).emit('room:state', publicView);
+        cb({ success: true, room: publicView, scenario: result.scenario, targetVictoryPoints: result.targetVictoryPoints });
+      } catch (err) {
+        console.error('[Room] Lỗi đổi kịch bản Seafarers:', err);
+        cb({ success: false, error: err.message || 'Không thể đổi kịch bản lúc này.' });
+      }
+    });
+
+    // 3C6. Chọn trò chơi: Catan hoặc Cờ Tỷ Phú (Chỉ chủ phòng)
+    socket.on('room:set_game_type', (data, callback) => {
+      const cb = getCallback(data, callback);
+      try {
+        const roomId = socket.data.roomId;
+        if (!roomId) {
+          return cb({ success: false, error: 'Bạn chưa vào phòng.' });
+        }
+        const gameType = data?.gameType || 'catan';
+        const result = setRoomGameType(roomId, socket.id, gameType);
+        if (!result.success) {
+          return cb(result);
+        }
+
+        const publicView = getRoomPublicView(result.room);
+        const typeLabel = result.gameType === 'monopoly' ? 'Cờ Tỷ Phú (Monopoly)' : 'Catan Classic';
+        console.log(`[Room] Chủ phòng đã chọn trò chơi phòng ${roomId}: ${typeLabel}`);
+        io.to(roomId).emit('room:state', publicView);
+        cb({ success: true, room: publicView, gameType: result.gameType });
+      } catch (err) {
+        console.error('[Room] Lỗi đổi trò chơi:', err);
+        cb({ success: false, error: err.message || 'Không thể đổi trò chơi lúc này.' });
       }
     });
 
@@ -593,13 +649,84 @@ export function setupSocketHandlers(io) {
       if (typeof callback === 'function') callback({ success: true });
     });
 
-    // 13. Kết thúc lượt
+    // 13. Kết thúc lượt Catan
     socket.on('game:end_turn', (data, callback) => {
       const room = getRoom(socket.data.roomId);
       if (room && room.activeTrade) {
         room.activeTrade = null;
         io.to(room.id).emit('trade:update', null);
       }
+      handleEngineAction((engine, pId) => engine.endTurn(pId), callback);
+    });
+
+    // ==========================================
+    // CÁC SỰ KIỆN TRÒ CHƠI CỜ TỶ PHÚ (MONOPOLY)
+    // ==========================================
+    socket.on('monopoly:roll_dice', (data, callback) => {
+      handleEngineAction((engine, pId) => engine.rollDice(pId), callback);
+    });
+
+    socket.on('monopoly:buy_property', (data, callback) => {
+      handleEngineAction((engine, pId) => engine.buyProperty(pId), callback);
+    });
+
+    socket.on('monopoly:decline_property', (data, callback) => {
+      handleEngineAction((engine, pId) => engine.declineProperty(pId), callback);
+    });
+
+    socket.on('monopoly:auction_bid', ({ amount }, callback) => {
+      handleEngineAction((engine, pId) => engine.placeBid(pId, amount), callback);
+    });
+
+    socket.on('monopoly:auction_pass', (data, callback) => {
+      handleEngineAction((engine, pId) => engine.passBid(pId), callback);
+    });
+
+    socket.on('monopoly:build_house', ({ spaceIndex }, callback) => {
+      handleEngineAction((engine, pId) => engine.buildHouse(pId, spaceIndex), callback);
+    });
+
+    socket.on('monopoly:sell_house', ({ spaceIndex }, callback) => {
+      handleEngineAction((engine, pId) => engine.sellHouse(pId, spaceIndex), callback);
+    });
+
+    socket.on('monopoly:mortgage', ({ spaceIndex }, callback) => {
+      handleEngineAction((engine, pId) => engine.mortgageProperty(pId, spaceIndex), callback);
+    });
+
+    socket.on('monopoly:unmortgage', ({ spaceIndex }, callback) => {
+      handleEngineAction((engine, pId) => engine.unmortgageProperty(pId, spaceIndex), callback);
+    });
+
+    socket.on('monopoly:pay_jail_fine', (data, callback) => {
+      handleEngineAction((engine, pId) => engine.payJailFine(pId), callback);
+    });
+
+    socket.on('monopoly:use_jail_card', (data, callback) => {
+      handleEngineAction((engine, pId) => engine.useJailCard(pId), callback);
+    });
+
+    socket.on('monopoly:pay_debt', (data, callback) => {
+      handleEngineAction((engine, pId) => engine.payDebt(pId), callback);
+    });
+
+    socket.on('monopoly:declare_bankruptcy', (data, callback) => {
+      handleEngineAction((engine, pId) => engine.declareBankruptcy(pId), callback);
+    });
+
+    socket.on('monopoly:trade_offer', ({ targetPlayerId, tradeData }, callback) => {
+      handleEngineAction((engine, pId) => engine.createTradeOffer(pId, targetPlayerId, tradeData), callback);
+    });
+
+    socket.on('monopoly:trade_respond', ({ accept }, callback) => {
+      handleEngineAction((engine, pId) => engine.respondTrade(pId, accept), callback);
+    });
+
+    socket.on('monopoly:trade_cancel', (data, callback) => {
+      handleEngineAction((engine, pId) => engine.cancelTrade(pId), callback);
+    });
+
+    socket.on('monopoly:end_turn', (data, callback) => {
       handleEngineAction((engine, pId) => engine.endTurn(pId), callback);
     });
 

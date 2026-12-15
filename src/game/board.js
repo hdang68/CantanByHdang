@@ -138,11 +138,17 @@ export const HEX_AXIAL_COORDS_SEAFARERS = [
   // Đảo 4: Phía Nam (2 ô: Đồng bằng & Đồi)
   { q: -1, r: 4, islandId: 'island_4' }, { q: 0, r: 4, islandId: 'island_4' },
 
-  // 20 Ô BIỂN (SEA TILES - Ngăn cách và bao bọc các đảo)
-  { q: 3, r: -2, islandId: null }, { q: 3, r: -1, islandId: null }, { q: 4, r: -3, islandId: null }, { q: 5, r: -2, islandId: null }, { q: 5, r: -1, islandId: null },
-  { q: 3, r: 0, islandId: null }, { q: 3, r: 1, islandId: null }, { q: 5, r: 0, islandId: null }, { q: 5, r: 1, islandId: null },
-  { q: 1, r: 2, islandId: null }, { q: 2, r: 1, islandId: null }, { q: 0, r: 3, islandId: null }, { q: 1, r: 3, islandId: null }, { q: 3, r: 3, islandId: null }, { q: 4, r: 2, islandId: null },
-  { q: -2, r: 3, islandId: null }, { q: -1, r: 3, islandId: null }, { q: -2, r: 4, islandId: null }, { q: 1, r: 4, islandId: null }, { q: 0, r: 5, islandId: null }
+  // 20 Ô BIỂN (SEA TILES - Ngăn cách và bao bọc các đảo, không có gai nhọn lồi)
+  { q: 3, r: -2, islandId: null }, { q: 3, r: -1, islandId: null },
+  { q: 5, r: -2, islandId: null }, { q: 5, r: -1, islandId: null },
+  { q: 3, r: 0, islandId: null },  { q: 3, r: 1, islandId: null },
+  { q: 5, r: 0, islandId: null },  { q: 5, r: 1, islandId: null },
+  { q: 1, r: 2, islandId: null },  { q: 2, r: 1, islandId: null },
+  { q: 4, r: 2, islandId: null },  { q: 3, r: 3, islandId: null },
+  { q: 0, r: 3, islandId: null },  { q: 1, r: 3, islandId: null },
+  { q: -2, r: 3, islandId: null }, { q: -1, r: 3, islandId: null },
+  { q: -2, r: 4, islandId: null }, { q: 1, r: 4, islandId: null },
+  { q: 2, r: 4, islandId: null },  { q: 3, r: 4, islandId: null }
 ];
 
 // Cấu hình bản đồ Seafarers chuẩn (Scenario 1: Heading for New Shores)
@@ -208,9 +214,408 @@ export const STANDARD_SEAFARERS_SETUP = [
   { terrain: 'sea', number: null, islandId: null }
 ];
 
+export const SCENARIOS = {
+  HEADING_FOR_NEW_SHORES: 'heading_for_new_shores',
+  THE_FOUR_ISLANDS: 'the_four_islands',
+  THE_FOG_ISLANDS: 'the_fog_islands',
+  THROUGH_THE_DESERT: 'through_the_desert'
+};
+
+export const SCENARIO_TARGET_VP = {
+  [SCENARIOS.HEADING_FOR_NEW_SHORES]: 14,
+  [SCENARIOS.THE_FOUR_ISLANDS]: 13,
+  [SCENARIOS.THE_FOG_ISLANDS]: 12,
+  [SCENARIOS.THROUGH_THE_DESERT]: 14
+};
+
+export function getTargetVictoryPoints(gameMode, scenario) {
+  if (gameMode === 'seafarers') {
+    return SCENARIO_TARGET_VP[scenario] || 14;
+  }
+  return 10;
+}
+
+export const ISLAND_NAMES = {
+  main: 'Đảo Chính',
+  island_1: 'Đảo Đông Bắc',
+  island_2: 'Đảo Phía Đông',
+  island_3: 'Đảo Đông Nam',
+  island_4: 'Đảo Phía Nam',
+  island_nw: 'Đảo Tây Bắc',
+  island_ne: 'Đảo Đông Bắc',
+  island_sw: 'Đảo Tây Nam',
+  island_se: 'Đảo Đông Nam',
+  strip_ne: 'Dải đất Đông Bắc (Qua Sa mạc)',
+  island_sc: 'Đảo Chính Nam',
+  island_fog: 'Khu vực Sương mù'
+};
+
+export function getIslandDisplayName(islandId) {
+  return ISLAND_NAMES[islandId] || islandId || 'Đảo Mới';
+}
+
+// 45 Tọa độ Axial cho bản đồ Seafarers Kịch bản 2 "The Four Islands" (Bốn hòn đảo)
+export const HEX_AXIAL_COORDS_FOUR_ISLANDS = [
+  // 1. ĐẢO TÂY BẮC (Island NW - 5 hexes)
+  { q: -3, r: -2, islandId: 'island_nw' }, { q: -2, r: -2, islandId: 'island_nw' },
+  { q: -3, r: -1, islandId: 'island_nw' }, { q: -2, r: -1, islandId: 'island_nw' }, { q: -1, r: -1, islandId: 'island_nw' },
+
+  // 2. ĐẢO ĐÔNG BẮC (Island NE - 5 hexes)
+  { q: 1, r: -2, islandId: 'island_ne' }, { q: 2, r: -2, islandId: 'island_ne' },
+  { q: 1, r: -1, islandId: 'island_ne' }, { q: 2, r: -1, islandId: 'island_ne' }, { q: 3, r: -1, islandId: 'island_ne' },
+
+  // 3. ĐẢO TÂY NAM (Island SW - 5 hexes)
+  { q: -3, r: 1, islandId: 'island_sw' }, { q: -2, r: 1, islandId: 'island_sw' }, { q: -1, r: 1, islandId: 'island_sw' },
+  { q: -3, r: 2, islandId: 'island_sw' }, { q: -2, r: 2, islandId: 'island_sw' },
+
+  // 4. ĐẢO ĐÔNG NAM (Island SE - 5 hexes)
+  { q: 1, r: 1, islandId: 'island_se' }, { q: 2, r: 1, islandId: 'island_se' }, { q: 3, r: 1, islandId: 'island_se' },
+  { q: 1, r: 2, islandId: 'island_se' }, { q: 2, r: 2, islandId: 'island_se' },
+
+  // 25 Ô BIỂN NGĂN CÁCH VÀ BAO BỌC (SEA TILES)
+  // Hải đạo ngang phân cách (r = 0, Cướp Biển Pirate ở ngã tư trung tâm [0, 0])
+  { q: -3, r: 0, islandId: null }, { q: -2, r: 0, islandId: null }, { q: -1, r: 0, islandId: null },
+  { q: 0, r: 0, islandId: null },
+  { q: 1, r: 0, islandId: null }, { q: 2, r: 0, islandId: null }, { q: 3, r: 0, islandId: null },
+
+  // Hải đạo dọc phân cách (q = 0)
+  { q: 0, r: -2, islandId: null }, { q: 0, r: -1, islandId: null },
+  { q: 0, r: 1, islandId: null }, { q: 0, r: 2, islandId: null },
+
+  // Vành đai biển phía Bắc (r = -3)
+  { q: -3, r: -3, islandId: null }, { q: -2, r: -3, islandId: null }, { q: -1, r: -3, islandId: null },
+  { q: 0, r: -3, islandId: null }, { q: 1, r: -3, islandId: null }, { q: 2, r: -3, islandId: null },
+
+  // Vành đai biển phía Nam (r = 3)
+  { q: -3, r: 3, islandId: null }, { q: -2, r: 3, islandId: null }, { q: -1, r: 3, islandId: null },
+  { q: 0, r: 3, islandId: null }, { q: 1, r: 3, islandId: null }, { q: 2, r: 3, islandId: null },
+
+  // Vành đai biển cánh trái & cánh phải
+  { q: -4, r: -1, islandId: null }, { q: -4, r: 0, islandId: null }, { q: -4, r: 1, islandId: null },
+  { q: 4, r: -1, islandId: null }, { q: 4, r: 0, islandId: null }, { q: 4, r: 1, islandId: null }
+];
+
+// Cấu hình bản đồ chuẩn Kịch bản 2 "The Four Islands"
+export const STANDARD_FOUR_ISLANDS_SETUP = [
+  // 1. Đảo Tây Bắc (NW)
+  { terrain: 'forest',    number: 8,  islandId: 'island_nw' },
+  { terrain: 'pasture',   number: 5,  islandId: 'island_nw' },
+  { terrain: 'fields',    number: 9,  islandId: 'island_nw' },
+  { terrain: 'hills',     number: 6,  islandId: 'island_nw' },
+  { terrain: 'mountains', number: 10, islandId: 'island_nw' },
+
+  // 2. Đảo Đông Bắc (NE - Sa mạc có Robber khởi đầu)
+  { terrain: 'desert',    number: null, islandId: 'island_ne' },
+  { terrain: 'hills',     number: 8,    islandId: 'island_ne' },
+  { terrain: 'fields',    number: 11,   islandId: 'island_ne' },
+  { terrain: 'forest',    number: 6,    islandId: 'island_ne' },
+  { terrain: 'pasture',   number: 9,    islandId: 'island_ne' },
+
+  // 3. Đảo Tây Nam (SW - Dòng Sông Vàng #9)
+  { terrain: 'gold_field', number: 9,  islandId: 'island_sw' },
+  { terrain: 'fields',     number: 8,  islandId: 'island_sw' },
+  { terrain: 'forest',     number: 4,  islandId: 'island_sw' },
+  { terrain: 'pasture',    number: 10, islandId: 'island_sw' },
+  { terrain: 'mountains',  number: 3,  islandId: 'island_sw' },
+
+  // 4. Đảo Đông Nam (SE - Dòng Sông Vàng #4)
+  { terrain: 'gold_field', number: 4,  islandId: 'island_se' },
+  { terrain: 'forest',     number: 5,  islandId: 'island_se' },
+  { terrain: 'pasture',    number: 8,  islandId: 'island_se' },
+  { terrain: 'hills',      number: 10, islandId: 'island_se' },
+  { terrain: 'mountains',  number: 4,  islandId: 'island_se' },
+
+  // 29 Ô BIỂN (Cướp biển ở ô biển trung tâm q=0, r=0, tức index 23)
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null, hasPirate: true }, // [0, 0] ngã tư trung tâm
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null }
+];
+
+// 58 Tọa độ Axial cho bản đồ Seafarers Kịch bản 4 "Through the Desert" (Xuyên qua sa mạc)
+export const HEX_AXIAL_COORDS_THROUGH_THE_DESERT = [
+  // 1. ĐẢO CHÍNH (MAIN ISLAND - 17 ô tài nguyên + 3 ô sa mạc = 20 ô)
+  { q: 0, r: -3, islandId: 'main' },  // Pasture 3
+  { q: 1, r: -3, islandId: 'main' },  // Hills 12
+
+  { q: -1, r: -2, islandId: 'main' }, // Forest 9
+  { q: 0, r: -2, islandId: 'main' },  // Pasture 11
+  { q: 1, r: -2, islandId: 'main' },  // Hills 6
+  { q: 2, r: -2, islandId: 'main' },  // Forest 10
+  { q: 3, r: -2, islandId: 'main' },  // Desert 1 (bắc)
+
+  { q: -2, r: -1, islandId: 'main' }, // Mountains 4
+  { q: -1, r: -1, islandId: 'main' }, // Fields 5
+  { q: 0, r: -1, islandId: 'main' },  // Mountains 8
+  { q: 1, r: -1, islandId: 'main' },  // Hills 11
+  { q: 2, r: -1, islandId: 'main' },  // Desert 2 (giữa - Robber)
+  { q: 3, r: -1, islandId: 'main' },  // Desert 3 (nam)
+
+  { q: -2, r: 0, islandId: 'main' },  // Forest 8
+  { q: -1, r: 0, islandId: 'main' },  // Pasture 9
+  { q: 0, r: 0, islandId: 'main' },   // Fields 10
+  { q: 1, r: 0, islandId: 'main' },   // Hills 3
+
+  { q: -1, r: 1, islandId: 'main' },  // Forest 4
+  { q: 0, r: 1, islandId: 'main' },   // Pasture 6
+  { q: 1, r: 1, islandId: 'main' },   // Forest 5
+
+  // 2. DẢI ĐẤT NGOẠI VI ĐÔNG BẮC QUA SA MẠC (STRIP NE - 3 ô)
+  { q: 3, r: -3, islandId: 'strip_ne' }, // Fields 8
+  { q: 4, r: -3, islandId: 'strip_ne' }, // Mountains 11
+  { q: 4, r: -2, islandId: 'strip_ne' }, // Gold Field 10
+
+  // 3. ĐẢO TÂY NAM (ISLAND SW - 2 ô)
+  { q: -3, r: 2, islandId: 'island_sw' }, // Mountains 6
+  { q: -3, r: 3, islandId: 'island_sw' }, // Fields 12
+
+  // 4. ĐẢO CHÍNH NAM (ISLAND SC - 2 ô)
+  { q: -1, r: 3, islandId: 'island_sc' }, // Gold Field 5
+  { q: -1, r: 4, islandId: 'island_sc' }, // Pasture 3
+
+  // 5. ĐẢO ĐÔNG NAM (ISLAND SE - 3 ô)
+  { q: 1, r: 3, islandId: 'island_se' },  // Hills 2
+  { q: 2, r: 3, islandId: 'island_se' },  // Fields 4
+  { q: 3, r: 2, islandId: 'island_se' },  // Mountains 9
+
+  // 6. 28 Ô BIỂN NGĂN CÁCH VÀ BAO BỌC (SEA TILES)
+  { q: -1, r: -3, islandId: null },
+  { q: 2, r: -3, islandId: null },
+  { q: 4, r: -4, islandId: null },
+  { q: 5, r: -3, islandId: null },
+
+  { q: -2, r: -2, islandId: null },
+  { q: -3, r: -1, islandId: null },
+  { q: -3, r: 0, islandId: null },
+  { q: -3, r: 1, islandId: null },
+  { q: -4, r: 2, islandId: null },
+  { q: -4, r: 3, islandId: null },
+
+  { q: -2, r: 1, islandId: null },
+  { q: -2, r: 2, islandId: null },
+  { q: -2, r: 3, islandId: null },
+  { q: 0, r: 2, islandId: null },
+  { q: 0, r: 3, islandId: null },
+  { q: -1, r: 2, islandId: null },
+  { q: 0, r: 4, islandId: null },
+  { q: -2, r: 4, islandId: null },
+
+  { q: 2, r: 0, islandId: null },
+  { q: 2, r: 1, islandId: null },
+  { q: 2, r: 2, islandId: null },
+  { q: 3, r: 1, islandId: null },
+  { q: 4, r: 0, islandId: null },
+  { q: 4, r: -1, islandId: null },
+  { q: 5, r: -2, islandId: null },
+  { q: 3, r: 3, islandId: null },
+  { q: 1, r: 4, islandId: null }, // Pirate
+  { q: 2, r: 4, islandId: null }
+];
+
+// Cấu hình bản đồ Seafarers Kịch bản 4 chuẩn (Scenario 4: Through the Desert - 4 người chơi)
+export const STANDARD_THROUGH_THE_DESERT_SETUP = [
+  // 1. Đảo Chính (17 ô tài nguyên + 3 Sa mạc)
+  { terrain: 'pasture',   number: 3,    islandId: 'main' },
+  { terrain: 'hills',     number: 12,   islandId: 'main' },
+  { terrain: 'forest',    number: 9,    islandId: 'main' },
+  { terrain: 'pasture',   number: 11,   islandId: 'main' },
+  { terrain: 'hills',     number: 6,    islandId: 'main' },
+  { terrain: 'forest',    number: 10,   islandId: 'main' },
+  { terrain: 'desert',    number: null, islandId: 'main' },
+  { terrain: 'mountains', number: 4,    islandId: 'main' },
+  { terrain: 'fields',    number: 5,    islandId: 'main' },
+  { terrain: 'mountains', number: 8,    islandId: 'main' },
+  { terrain: 'hills',     number: 11,   islandId: 'main' },
+  { terrain: 'desert',    number: null, islandId: 'main', hasRobber: true }, // Tên cướp
+  { terrain: 'desert',    number: null, islandId: 'main' },
+  { terrain: 'forest',    number: 8,    islandId: 'main' },
+  { terrain: 'pasture',   number: 9,    islandId: 'main' },
+  { terrain: 'fields',    number: 10,   islandId: 'main' },
+  { terrain: 'hills',     number: 3,    islandId: 'main' },
+  { terrain: 'forest',    number: 4,    islandId: 'main' },
+  { terrain: 'pasture',   number: 6,    islandId: 'main' },
+  { terrain: 'forest',    number: 5,    islandId: 'main' },
+
+  // 2. Dải đất Đông Bắc qua sa mạc (Strip NE - Sông Vàng #10)
+  { terrain: 'fields',     number: 8,  islandId: 'strip_ne' },
+  { terrain: 'mountains',  number: 11, islandId: 'strip_ne' },
+  { terrain: 'gold_field', number: 10, islandId: 'strip_ne' },
+
+  // 3. Đảo Tây Nam (Island SW)
+  { terrain: 'mountains', number: 6,  islandId: 'island_sw' },
+  { terrain: 'fields',    number: 12, islandId: 'island_sw' },
+
+  // 4. Đảo Chính Nam (Island SC - Sông Vàng #5)
+  { terrain: 'gold_field', number: 5, islandId: 'island_sc' },
+  { terrain: 'pasture',    number: 3, islandId: 'island_sc' },
+
+  // 5. Đảo Đông Nam (Island SE)
+  { terrain: 'hills',     number: 2, islandId: 'island_se' },
+  { terrain: 'fields',    number: 4, islandId: 'island_se' },
+  { terrain: 'mountains', number: 9, islandId: 'island_se' },
+
+  // 6. 28 Ô Biển (Cướp biển Pirate ở index 56 [1, 4])
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null, hasPirate: true }, // Cướp biển ở biển Nam
+  { terrain: 'sea', number: null, islandId: null }
+];
+
+// 42 Tọa độ Axial cho bản đồ Seafarers Kịch bản 3 "The Fog Islands" (Đảo sương mù)
+export const HEX_AXIAL_COORDS_FOG_ISLANDS = [
+  // 1. ĐẢO TÂY BẮC (Island NW - 7 hexes xuất phát)
+  { q: -1, r: -3, islandId: 'island_nw' }, { q: 0, r: -3, islandId: 'island_nw' },
+  { q: -3, r: -2, islandId: 'island_nw' }, { q: -2, r: -2, islandId: 'island_nw' }, { q: -1, r: -2, islandId: 'island_nw' },
+  { q: -4, r: -1, islandId: 'island_nw' }, { q: -3, r: -1, islandId: 'island_nw' },
+
+  // 2. ĐẢO ĐÔNG NAM (Island SE - 10 hexes xuất phát)
+  { q: 3, r: 0, islandId: 'island_se' },
+  { q: 2, r: 1, islandId: 'island_se' }, { q: 3, r: 1, islandId: 'island_se' },
+  { q: 2, r: 2, islandId: 'island_se' }, { q: 3, r: 2, islandId: 'island_se' },
+  { q: 1, r: 3, islandId: 'island_se' }, { q: 2, r: 3, islandId: 'island_se' },
+  { q: 0, r: 4, islandId: 'island_se' }, { q: 1, r: 4, islandId: 'island_se' }, { q: 2, r: 4, islandId: 'island_se' },
+
+  // 3. 12 Ô SƯƠNG MÙ BÍ ẨN (FOG TILES - Cần khám phá)
+  { q: 2, r: -3, islandId: 'island_fog' }, { q: 3, r: -3, islandId: 'island_fog' },
+  { q: 2, r: -2, islandId: 'island_fog' }, { q: 3, r: -2, islandId: 'island_fog' },
+  { q: 1, r: -1, islandId: 'island_fog' },
+  { q: 0, r: 0, islandId: 'island_fog' },
+  { q: -1, r: 1, islandId: 'island_fog' },
+  { q: -2, r: 2, islandId: 'island_fog' },
+  { q: -4, r: 3, islandId: 'island_fog' }, { q: -3, r: 3, islandId: 'island_fog' },
+  { q: -4, r: 4, islandId: 'island_fog' }, { q: -3, r: 4, islandId: 'island_fog' },
+
+  // 4. 13 Ô BIỂN NGĂN CÁCH VÀ BAO BỌC (SEA TILES)
+  { q: 1, r: -3, islandId: null }, // Cướp biển (Pirate) ở biển phía Bắc
+  { q: 0, r: -2, islandId: null }, { q: 1, r: -2, islandId: null },
+  { q: -2, r: -1, islandId: null }, { q: -1, r: -1, islandId: null }, { q: 0, r: -1, islandId: null },
+  { q: -1, r: 0, islandId: null }, { q: 2, r: 0, islandId: null },
+  { q: 1, r: 1, islandId: null },
+  { q: 1, r: 2, islandId: null },
+  { q: 0, r: 3, islandId: null },
+  { q: -1, r: 4, islandId: null },
+  { q: -2, r: 5, islandId: null }
+];
+
+export const STANDARD_FOG_ISLANDS_SETUP = [
+  // 1. Đảo Tây Bắc (NW - 7 hexes)
+  { terrain: 'fields',    number: 6, islandId: 'island_nw' },
+  { terrain: 'mountains', number: 3, islandId: 'island_nw' },
+  { terrain: 'pasture',   number: 2, islandId: 'island_nw' },
+  { terrain: 'hills',     number: 9, islandId: 'island_nw' },
+  { terrain: 'forest',    number: 4, islandId: 'island_nw' },
+  { terrain: 'forest',    number: 5, islandId: 'island_nw' },
+  { terrain: 'pasture',   number: 6, islandId: 'island_nw' },
+
+  // 2. Đảo Đông Nam (SE - 10 hexes, Tướng cướp Robber khởi đầu ở Đồi 12)
+  { terrain: 'hills',     number: 4,  islandId: 'island_se' },
+  { terrain: 'pasture',   number: 9,  islandId: 'island_se' },
+  { terrain: 'fields',    number: 6,  islandId: 'island_se' },
+  { terrain: 'forest',    number: 8,  islandId: 'island_se' },
+  { terrain: 'mountains', number: 11, islandId: 'island_se' },
+  { terrain: 'pasture',   number: 10, islandId: 'island_se' },
+  { terrain: 'mountains', number: 8,  islandId: 'island_se' },
+  { terrain: 'forest',    number: 5,  islandId: 'island_se' },
+  { terrain: 'fields',    number: 11, islandId: 'island_se' },
+  { terrain: 'hills',     number: 12, islandId: 'island_se', hasRobber: true },
+
+  // 3. 12 Ô Sương Mù (Bắt đầu úp mặt, terrain = 'fog')
+  { terrain: 'fog', number: null, islandId: 'island_fog', isFog: true, revealed: false },
+  { terrain: 'fog', number: null, islandId: 'island_fog', isFog: true, revealed: false },
+  { terrain: 'fog', number: null, islandId: 'island_fog', isFog: true, revealed: false },
+  { terrain: 'fog', number: null, islandId: 'island_fog', isFog: true, revealed: false },
+  { terrain: 'fog', number: null, islandId: 'island_fog', isFog: true, revealed: false },
+  { terrain: 'fog', number: null, islandId: 'island_fog', isFog: true, revealed: false },
+  { terrain: 'fog', number: null, islandId: 'island_fog', isFog: true, revealed: false },
+  { terrain: 'fog', number: null, islandId: 'island_fog', isFog: true, revealed: false },
+  { terrain: 'fog', number: null, islandId: 'island_fog', isFog: true, revealed: false },
+  { terrain: 'fog', number: null, islandId: 'island_fog', isFog: true, revealed: false },
+  { terrain: 'fog', number: null, islandId: 'island_fog', isFog: true, revealed: false },
+  { terrain: 'fog', number: null, islandId: 'island_fog', isFog: true, revealed: false },
+
+  // 4. 13 Ô Biển
+  { terrain: 'sea', number: null, islandId: null, hasPirate: true },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null },
+  { terrain: 'sea', number: null, islandId: null }
+];
+
+export const STANDARD_FOG_TILES_STACK = [
+  { terrain: 'sea', number: null },
+  { terrain: 'sea', number: null },
+  { terrain: 'gold_field', number: 6 },
+  { terrain: 'gold_field', number: 8 },
+  { terrain: 'fields', number: 3 },
+  { terrain: 'fields', number: 11 },
+  { terrain: 'hills', number: 4 },
+  { terrain: 'hills', number: 10 },
+  { terrain: 'mountains', number: 5 },
+  { terrain: 'mountains', number: 9 },
+  { terrain: 'pasture', number: 12 },
+  { terrain: 'forest', number: 3 }
+];
+
 /**
  * Sinh cấu trúc topo đồ thị bất biến (Base Topological Graph)
- * Hỗ trợ bản đồ tiêu chuẩn 19 hex, mở rộng 30 hex và Seafarers 48 hex.
+ * Hỗ trợ bản đồ tiêu chuẩn 19 hex, mở rộng 30 hex, Seafarers Kịch bản 1 (48 hex), Kịch bản 2 (45 hex), Kịch bản 3 (42 hex) và Kịch bản 4 (58 hex).
  */
 export function buildBaseTopology(coords = HEX_AXIAL_COORDS, R = 100, options = {}) {
   const hexes = {};
@@ -224,8 +629,11 @@ export function buildBaseTopology(coords = HEX_AXIAL_COORDS, R = 100, options = 
   let eCounter = 0;
 
   const is6P = (coords.length === 30);
-  const isSeafarers = Boolean(options.isSeafarers || coords.some(c => c.islandId || c.terrain === 'sea'));
-  const centerOffset = options.centerOffset || (isSeafarers ? { x: 303.11 * (R / 100), y: 150 * (R / 100) } : { x: 0, y: 0 });
+  const isFogIslands = Boolean(options.scenario === 'the_fog_islands' || options.isFogIslands || coords.some(c => c.islandId === 'island_fog'));
+  const isFourIslands = !isFogIslands && Boolean(options.scenario === 'the_four_islands' || options.isFourIslands || coords.some(c => c.islandId === 'island_ne'));
+  const isThroughTheDesert = Boolean(options.scenario === 'through_the_desert' || options.isThroughTheDesert || coords.some(c => c.islandId === 'strip_ne'));
+  const isSeafarers = Boolean(options.isSeafarers || isFogIslands || isFourIslands || isThroughTheDesert || coords.some(c => c.islandId || c.terrain === 'sea'));
+  const centerOffset = options.centerOffset || (isFogIslands ? { x: -22.51 * (R / 52), y: 78 * (R / 52) } : (isFourIslands ? { x: 0, y: 0 } : (isThroughTheDesert ? { x: 51.96 * (R / 60), y: 0 } : (isSeafarers ? { x: 303.11 * (R / 100), y: 150 * (R / 100) } : { x: 0, y: 0 }))));
 
   // Bước 1: Khởi tạo Hexes và xác định các đỉnh, cạnh
   coords.forEach((coord, hexIndex) => {
@@ -333,7 +741,135 @@ export function buildBaseTopology(coords = HEX_AXIAL_COORDS, R = 100, options = 
     });
   });
 
-  // Bước 3: Xác định 9 cảng tiêu chuẩn trên các cạnh vành đai ngoài
+  // Bước 3: Xác định cảng trên các cạnh vành đai ngoài
+  const ports = [];
+
+  if (isFourIslands) {
+    // 9 Cảng chia đều và cân bằng trên 4 hòn đảo:
+    // - Đảo Tây Bắc: 1 Cảng 3:1 + 1 Cảng Lúa mì 2:1
+    // - Đảo Đông Bắc: 1 Cảng 3:1 + 1 Cảng Quặng 2:1
+    // - Đảo Tây Nam: 1 Cảng 3:1 + 1 Cảng Đất sét 2:1
+    // - Đảo Đông Nam: 1 Cảng 3:1 + 1 Cảng Gỗ 2:1 + 1 Cảng Cừu 2:1
+    const islandPortPlan = [
+      { islandId: 'island_nw', indices: [2, 10], types: [PORT_TYPES.GENERIC, PORT_TYPES.WHEAT] },
+      { islandId: 'island_ne', indices: [2, 10], types: [PORT_TYPES.GENERIC, PORT_TYPES.ORE] },
+      { islandId: 'island_sw', indices: [2, 10], types: [PORT_TYPES.GENERIC, PORT_TYPES.CLAY] },
+      { islandId: 'island_se', indices: [1, 6, 11], types: [PORT_TYPES.GENERIC, PORT_TYPES.WOOD, PORT_TYPES.SHEEP] }
+    ];
+
+    let pCounter = 0;
+    islandPortPlan.forEach(plan => {
+      const iHexIds = Object.values(hexes).filter(h => h.coord?.islandId === plan.islandId).map(h => h.id);
+      const cEdges = Object.values(edges).filter(e => {
+        const hasI = e.adjacentHexIds.some(hId => iHexIds.includes(hId));
+        const hasOtherOrWater = e.adjacentHexIds.length === 1 || e.adjacentHexIds.some(hId => !iHexIds.includes(hId));
+        return hasI && hasOtherOrWater;
+      });
+
+      let avgX = 0, avgY = 0;
+      iHexIds.forEach(hId => { avgX += hexes[hId].center.x; avgY += hexes[hId].center.y; });
+      avgX /= iHexIds.length; avgY /= iHexIds.length;
+
+      cEdges.sort((ea, eb) => {
+        const vA1 = vertices[ea.vertexIds[0]], vA2 = vertices[ea.vertexIds[1]];
+        const angleA = Math.atan2((vA1.y + vA2.y) / 2 - avgY, (vA1.x + vA2.x) / 2 - avgX);
+        const vB1 = vertices[eb.vertexIds[0]], vB2 = vertices[eb.vertexIds[1]];
+        const angleB = Math.atan2((vB1.y + vB2.y) / 2 - avgY, (vB1.x + vB2.x) / 2 - avgX);
+        return angleA - angleB;
+      });
+
+      plan.indices.forEach((idx, i) => {
+        const edge = cEdges[idx % cEdges.length];
+        const portDef = plan.types[i];
+        const portId = `port_${pCounter++}`;
+
+        const portObj = {
+          id: portId,
+          type: portDef.id,
+          resource: portDef.resource,
+          ratio: portDef.ratio,
+          name: portDef.name,
+          edgeId: edge.id,
+          vertexIds: [...edge.vertexIds]
+        };
+
+        ports.push(portObj);
+
+        edge.vertexIds.forEach(vId => {
+          vertices[vId].port = {
+            type: portDef.id,
+            resource: portDef.resource,
+            ratio: portDef.ratio,
+            portId
+          };
+        });
+      });
+    });
+
+    return { hexes, vertices, edges, ports, is56: is6P, isSeafarers, scenario: 'the_four_islands' };
+  }
+
+  if (isFogIslands) {
+    // 9 Cảng ven biển chuẩn kịch bản Đảo sương mù (The Fog Islands):
+    // - Đảo Tây Bắc: 2 Cảng 3:1 + 1 Cảng Quặng 2:1 + 1 Cảng Gỗ 2:1
+    // - Đảo Đông Nam: 2 Cảng 3:1 + 1 Cảng Cừu 2:1 + 1 Cảng Lúa mì 2:1 + 1 Cảng Đất sét 2:1
+    const islandPortPlan = [
+      { islandId: 'island_nw', indices: [1, 6, 12, 17], types: [PORT_TYPES.GENERIC, PORT_TYPES.GENERIC, PORT_TYPES.ORE, PORT_TYPES.WOOD] },
+      { islandId: 'island_se', indices: [1, 6, 11, 16, 21], types: [PORT_TYPES.SHEEP, PORT_TYPES.WHEAT, PORT_TYPES.GENERIC, PORT_TYPES.CLAY, PORT_TYPES.GENERIC] }
+    ];
+
+    let pCounter = 0;
+    islandPortPlan.forEach(plan => {
+      const iHexIds = Object.values(hexes).filter(h => h.coord?.islandId === plan.islandId).map(h => h.id);
+      const cEdges = Object.values(edges).filter(e => {
+        const hasI = e.adjacentHexIds.some(hId => iHexIds.includes(hId));
+        const hasOtherOrWater = e.adjacentHexIds.length === 1 || e.adjacentHexIds.some(hId => !iHexIds.includes(hId));
+        return hasI && hasOtherOrWater;
+      });
+
+      let avgX = 0, avgY = 0;
+      iHexIds.forEach(hId => { avgX += hexes[hId].center.x; avgY += hexes[hId].center.y; });
+      avgX /= iHexIds.length; avgY /= iHexIds.length;
+
+      cEdges.sort((ea, eb) => {
+        const vA1 = vertices[ea.vertexIds[0]], vA2 = vertices[ea.vertexIds[1]];
+        const angleA = Math.atan2((vA1.y + vA2.y) / 2 - avgY, (vA1.x + vA2.x) / 2 - avgX);
+        const vB1 = vertices[eb.vertexIds[0]], vB2 = vertices[eb.vertexIds[1]];
+        const angleB = Math.atan2((vB1.y + vB2.y) / 2 - avgY, (vB1.x + vB2.x) / 2 - avgX);
+        return angleA - angleB;
+      });
+
+      plan.indices.forEach((idx, i) => {
+        const edge = cEdges[idx % cEdges.length];
+        const portDef = plan.types[i];
+        const portId = `port_${pCounter++}`;
+
+        const portObj = {
+          id: portId,
+          type: portDef.id,
+          resource: portDef.resource,
+          ratio: portDef.ratio,
+          name: portDef.name,
+          edgeId: edge.id,
+          vertexIds: [...edge.vertexIds]
+        };
+
+        ports.push(portObj);
+
+        edge.vertexIds.forEach(vId => {
+          vertices[vId].port = {
+            type: portDef.id,
+            resource: portDef.resource,
+            ratio: portDef.ratio,
+            portId
+          };
+        });
+      });
+    });
+
+    return { hexes, vertices, edges, ports, is56: is6P, isSeafarers, scenario: 'the_fog_islands' };
+  }
+
   // Lọc các cạnh ven biển (với Seafarers là ven biển Đảo chính)
   const mainHexIds = Object.values(hexes).filter(h => h.coord?.islandId === 'main').map(h => h.id);
   const coastalEdges = isSeafarers
@@ -390,7 +926,6 @@ export function buildBaseTopology(coords = HEX_AXIAL_COORDS, R = 100, options = 
         PORT_TYPES.GENERIC  // 3:1
       ];
 
-  const ports = [];
   portIndices.forEach((edgeIdx, idx) => {
     const edge = coastalEdges[edgeIdx % coastalEdges.length];
     const portDef = standardPortTypes[idx];
@@ -419,7 +954,15 @@ export function buildBaseTopology(coords = HEX_AXIAL_COORDS, R = 100, options = 
     });
   });
 
-  return { hexes, vertices, edges, ports, is56: is6P, isSeafarers };
+  return {
+    hexes,
+    vertices,
+    edges,
+    ports,
+    is56: is6P,
+    isSeafarers,
+    scenario: options.scenario || (isFourIslands ? 'the_four_islands' : (isThroughTheDesert ? 'through_the_desert' : (isSeafarers ? 'heading_for_new_shores' : null)))
+  };
 }
 
 /**
@@ -789,6 +1332,490 @@ export function createSeafarersRandomBoard() {
 }
 
 /**
+ * Tạo bản đồ Seafarers Kịch bản 2 "The Four Islands" Tiêu chuẩn
+ */
+export function createFourIslandsStandardBoard() {
+  const topology = buildBaseTopology(HEX_AXIAL_COORDS_FOUR_ISLANDS, 100, {
+    isSeafarers: true,
+    scenario: 'the_four_islands',
+    centerOffset: { x: 0, y: 0 }
+  });
+
+  const board = {
+    hexes: topology.hexes,
+    vertices: topology.vertices,
+    edges: topology.edges,
+    ports: topology.ports,
+    robberHexId: null,
+    pirateHexId: null,
+    is56: false,
+    isSeafarers: true,
+    scenario: 'the_four_islands'
+  };
+
+  STANDARD_FOUR_ISLANDS_SETUP.forEach((setup, idx) => {
+    const hexId = `hex_${idx}`;
+    const hex = board.hexes[hexId];
+    if (hex) {
+      hex.terrain = setup.terrain;
+      hex.diceNumber = setup.number;
+      hex.islandId = setup.islandId || null;
+      if (setup.terrain === 'desert') {
+        hex.resource = null;
+        hex.hasRobber = true;
+        board.robberHexId = hexId;
+      } else if (setup.terrain === 'sea') {
+        hex.resource = null;
+        if (setup.hasPirate) {
+          hex.hasPirate = true;
+          board.pirateHexId = hexId;
+        }
+      } else if (setup.terrain === 'gold_field') {
+        hex.resource = 'choice';
+      } else {
+        const terrainDef = Object.values(TERRAINS).find(t => t.id === setup.terrain);
+        hex.resource = terrainDef ? terrainDef.resource : null;
+      }
+    }
+  });
+
+  if (!board.pirateHexId) {
+    const seaHex = Object.values(board.hexes).find(h => h.terrain === 'sea' && h.coord.q === 0 && h.coord.r === 0);
+    if (seaHex) {
+      seaHex.hasPirate = true;
+      board.pirateHexId = seaHex.id;
+    }
+  }
+
+  return board;
+}
+
+/**
+ * Tạo bản đồ Seafarers Kịch bản 2 "The Four Islands" Ngẫu nhiên
+ * Xáo trộn ngẫu nhiên tài nguyên và số xúc xắc, đảm bảo 6 và 8 không kề nhau.
+ */
+export function createFourIslandsRandomBoard() {
+  const topology = buildBaseTopology(HEX_AXIAL_COORDS_FOUR_ISLANDS, 100, {
+    isSeafarers: true,
+    scenario: 'the_four_islands',
+    centerOffset: { x: 0, y: 0 }
+  });
+
+  const board = {
+    hexes: topology.hexes,
+    vertices: topology.vertices,
+    edges: topology.edges,
+    ports: topology.ports,
+    robberHexId: null,
+    pirateHexId: null,
+    is56: false,
+    isSeafarers: true,
+    scenario: 'the_four_islands'
+  };
+
+  // 20 ô đất liền: 1 Sa mạc, 2 Sông vàng, 17 tài nguyên cơ bản
+  const landTerrains = [
+    'desert',
+    'gold_field', 'gold_field',
+    'forest', 'forest', 'forest', 'forest',
+    'fields', 'fields', 'fields', 'fields',
+    'pasture', 'pasture', 'pasture', 'pasture',
+    'hills', 'hills', 'hills',
+    'mountains', 'mountains'
+  ];
+  const landNumbers = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12]; // 19 số
+
+  let isValid = false;
+  let attempts = 0;
+
+  while (!isValid && attempts < 1000) {
+    attempts++;
+    const shuffledTerrains = shuffle(landTerrains);
+    const shuffledNumbers = shuffle(landNumbers);
+
+    let terrIdx = 0;
+    let numIdx = 0;
+
+    HEX_AXIAL_COORDS_FOUR_ISLANDS.forEach((coord, idx) => {
+      const hexId = `hex_${idx}`;
+      const hex = board.hexes[hexId];
+      if (!hex) return;
+
+      hex.islandId = coord.islandId || null;
+
+      if (coord.islandId) {
+        const terrainId = shuffledTerrains[terrIdx++];
+        hex.terrain = terrainId;
+        if (terrainId === 'desert') {
+          hex.diceNumber = null;
+          hex.resource = null;
+          hex.hasRobber = true;
+          board.robberHexId = hexId;
+        } else {
+          hex.diceNumber = shuffledNumbers[numIdx++];
+          hex.hasRobber = false;
+          if (terrainId === 'gold_field') {
+            hex.resource = 'choice';
+          } else {
+            const tDef = Object.values(TERRAINS).find(t => t.id === terrainId);
+            hex.resource = tDef?.resource || null;
+          }
+        }
+      } else {
+        // Ô Biển (Sea)
+        hex.terrain = 'sea';
+        hex.diceNumber = null;
+        hex.resource = null;
+        hex.hasRobber = false;
+        if (coord.q === 0 && coord.r === 0) {
+          hex.hasPirate = true;
+          board.pirateHexId = hexId;
+        } else {
+          hex.hasPirate = false;
+        }
+      }
+    });
+
+    if (validateRedNumbersNotAdjacent(board)) {
+      isValid = true;
+    }
+  }
+
+  if (!board.pirateHexId) {
+    const seaHex = Object.values(board.hexes).find(h => h.terrain === 'sea' && h.coord.q === 0 && h.coord.r === 0);
+    if (seaHex) {
+      seaHex.hasPirate = true;
+      board.pirateHexId = seaHex.id;
+    }
+  }
+
+  return board;
+}
+
+/**
+ * Tạo bản đồ Seafarers Kịch bản 4 "Through the Desert" Chuẩn (Standard Setup - 4 người chơi)
+ */
+export function createThroughTheDesertStandardBoard() {
+  const topology = buildBaseTopology(HEX_AXIAL_COORDS_THROUGH_THE_DESERT, 100, {
+    isSeafarers: true,
+    scenario: 'through_the_desert',
+    centerOffset: { x: 51.96, y: 0 }
+  });
+
+  const board = {
+    hexes: topology.hexes,
+    vertices: topology.vertices,
+    edges: topology.edges,
+    ports: topology.ports,
+    robberHexId: null,
+    pirateHexId: null,
+    is56: false,
+    isSeafarers: true,
+    scenario: 'through_the_desert'
+  };
+
+  HEX_AXIAL_COORDS_THROUGH_THE_DESERT.forEach((coord, idx) => {
+    const setup = STANDARD_THROUGH_THE_DESERT_SETUP[idx];
+    const hexId = `hex_${idx}`;
+    const hex = board.hexes[hexId];
+    if (!hex) return;
+
+    hex.terrain = setup.terrain;
+    hex.diceNumber = setup.number;
+    hex.islandId = setup.islandId;
+
+    if (setup.terrain === 'desert') {
+      hex.resource = null;
+      if (setup.hasRobber) {
+        hex.hasRobber = true;
+        board.robberHexId = hexId;
+      } else {
+        hex.hasRobber = false;
+      }
+    } else if (setup.terrain === 'sea') {
+      hex.resource = null;
+      hex.hasRobber = false;
+      if (setup.hasPirate) {
+        hex.hasPirate = true;
+        board.pirateHexId = hexId;
+      } else {
+        hex.hasPirate = false;
+      }
+    } else if (setup.terrain === 'gold_field') {
+      hex.resource = 'choice';
+      hex.hasRobber = false;
+    } else {
+      const terrainDef = Object.values(TERRAINS).find(t => t.id === setup.terrain);
+      hex.resource = terrainDef?.resource || null;
+      hex.hasRobber = false;
+    }
+  });
+
+  return board;
+}
+
+/**
+ * Tạo bản đồ Seafarers Kịch bản 4 "Through the Desert" Ngẫu nhiên (Random Board)
+ * Xáo trộn ngẫu nhiên tài nguyên và số xúc xắc, đảm bảo 6 và 8 không kề nhau.
+ */
+export function createThroughTheDesertRandomBoard() {
+  const topology = buildBaseTopology(HEX_AXIAL_COORDS_THROUGH_THE_DESERT, 100, {
+    isSeafarers: true,
+    scenario: 'through_the_desert',
+    centerOffset: { x: 51.96, y: 0 }
+  });
+
+  const board = {
+    hexes: topology.hexes,
+    vertices: topology.vertices,
+    edges: topology.edges,
+    ports: topology.ports,
+    robberHexId: null,
+    pirateHexId: null,
+    is56: false,
+    isSeafarers: true,
+    scenario: 'through_the_desert'
+  };
+
+  const landTerrains = [
+    'gold_field', 'gold_field',
+    'forest', 'forest', 'forest', 'forest', 'forest', 'forest',
+    'fields', 'fields', 'fields', 'fields', 'fields',
+    'pasture', 'pasture', 'pasture', 'pasture', 'pasture',
+    'hills', 'hills', 'hills', 'hills', 'hills',
+    'mountains', 'mountains', 'mountains', 'mountains'
+  ];
+  const landNumbers = [
+    2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12
+  ];
+
+  let isValid = false;
+  let attempts = 0;
+
+  while (!isValid && attempts < 1000) {
+    attempts++;
+    const shuffledTerrains = shuffle(landTerrains);
+    const shuffledNumbers = shuffle(landNumbers);
+
+    let terrIdx = 0;
+    let numIdx = 0;
+
+    HEX_AXIAL_COORDS_THROUGH_THE_DESERT.forEach((coord, idx) => {
+      const hexId = `hex_${idx}`;
+      const hex = board.hexes[hexId];
+      if (!hex) return;
+
+      hex.islandId = coord.islandId || null;
+
+      if (coord.islandId === 'main' && (idx === 6 || idx === 11 || idx === 12)) {
+        hex.terrain = 'desert';
+        hex.diceNumber = null;
+        hex.resource = null;
+        if (idx === 11) {
+          hex.hasRobber = true;
+          board.robberHexId = hexId;
+        } else {
+          hex.hasRobber = false;
+        }
+      } else if (coord.islandId) {
+        const terrainId = shuffledTerrains[terrIdx++];
+        hex.terrain = terrainId;
+        hex.diceNumber = shuffledNumbers[numIdx++];
+        hex.hasRobber = false;
+        if (terrainId === 'gold_field') {
+          hex.resource = 'choice';
+        } else {
+          const tDef = Object.values(TERRAINS).find(t => t.id === terrainId);
+          hex.resource = tDef?.resource || null;
+        }
+      } else {
+        hex.terrain = 'sea';
+        hex.diceNumber = null;
+        hex.resource = null;
+        hex.hasRobber = false;
+        if (coord.q === 1 && coord.r === 4) {
+          hex.hasPirate = true;
+          board.pirateHexId = hexId;
+        } else {
+          hex.hasPirate = false;
+        }
+      }
+    });
+
+    if (validateRedNumbersNotAdjacent(board)) {
+      isValid = true;
+    }
+  }
+
+  return board;
+}
+
+/**
+ * Tạo bản đồ Seafarers Kịch bản 3 "The Fog Islands" Tiêu chuẩn (Standard Board)
+ */
+export function createFogIslandsStandardBoard() {
+  const topology = buildBaseTopology(HEX_AXIAL_COORDS_FOG_ISLANDS, 100, {
+    isSeafarers: true,
+    scenario: 'the_fog_islands'
+  });
+
+  const board = {
+    hexes: topology.hexes,
+    vertices: topology.vertices,
+    edges: topology.edges,
+    ports: topology.ports,
+    robberHexId: null,
+    pirateHexId: null,
+    is56: false,
+    isSeafarers: true,
+    scenario: 'the_fog_islands',
+    fogStack: shuffle([...STANDARD_FOG_TILES_STACK])
+  };
+
+  HEX_AXIAL_COORDS_FOG_ISLANDS.forEach((coord, index) => {
+    const hexId = `hex_${index}`;
+    const hex = board.hexes[hexId];
+    if (!hex) return;
+
+    const setup = STANDARD_FOG_ISLANDS_SETUP[index];
+    hex.terrain = setup.terrain;
+    hex.diceNumber = setup.number;
+    hex.islandId = setup.islandId;
+    hex.isFog = Boolean(setup.isFog);
+    hex.revealed = !setup.isFog;
+
+    if (setup.terrain === 'gold_field') {
+      hex.resource = 'choice';
+    } else if (setup.terrain === 'sea' || setup.terrain === 'fog') {
+      hex.resource = null;
+    } else {
+      const tDef = Object.values(TERRAINS).find(t => t.id === setup.terrain);
+      hex.resource = tDef?.resource || null;
+    }
+
+    if (setup.hasRobber) {
+      hex.hasRobber = true;
+      board.robberHexId = hexId;
+    } else {
+      hex.hasRobber = false;
+    }
+
+    if (setup.hasPirate) {
+      hex.hasPirate = true;
+      board.pirateHexId = hexId;
+    } else {
+      hex.hasPirate = false;
+    }
+  });
+
+  return board;
+}
+
+/**
+ * Tạo bản đồ Seafarers Kịch bản 3 "The Fog Islands" Ngẫu nhiên (Random Board)
+ */
+export function createFogIslandsRandomBoard() {
+  const topology = buildBaseTopology(HEX_AXIAL_COORDS_FOG_ISLANDS, 100, {
+    isSeafarers: true,
+    scenario: 'the_fog_islands'
+  });
+
+  const board = {
+    hexes: topology.hexes,
+    vertices: topology.vertices,
+    edges: topology.edges,
+    ports: topology.ports,
+    robberHexId: null,
+    pirateHexId: null,
+    is56: false,
+    isSeafarers: true,
+    scenario: 'the_fog_islands'
+  };
+
+  const nwNumbers = [6, 3, 2, 9, 4, 5, 6];
+  const seNumbers = [4, 9, 6, 8, 11, 10, 8, 5, 11, 12];
+
+  let isValid = false;
+  let attempts = 0;
+  let shuffledNW = [];
+  let shuffledSE = [];
+
+  while (!isValid && attempts < 1000) {
+    attempts++;
+    shuffledNW = shuffle([...nwNumbers]);
+    shuffledSE = shuffle([...seNumbers]);
+
+    let nwI = 0;
+    let seI = 0;
+    HEX_AXIAL_COORDS_FOG_ISLANDS.forEach((coord, idx) => {
+      const hex = board.hexes[`hex_${idx}`];
+      if (!hex) return;
+      if (coord.islandId === 'island_nw') {
+        hex.diceNumber = shuffledNW[nwI++];
+      } else if (coord.islandId === 'island_se') {
+        hex.diceNumber = shuffledSE[seI++];
+      } else {
+        hex.diceNumber = null;
+      }
+    });
+
+    if (validateRedNumbersNotAdjacent(board)) {
+      isValid = true;
+    }
+  }
+
+  // Shuffled Fog Stack
+  const fogTerrains = shuffle(['sea', 'sea', 'gold_field', 'gold_field', 'fields', 'fields', 'hills', 'hills', 'mountains', 'mountains', 'pasture', 'forest']);
+  const fogNumbers = shuffle([3, 3, 4, 5, 6, 8, 9, 10, 11, 12]);
+  const fogStack = [];
+  fogTerrains.forEach(t => {
+    if (t === 'sea') {
+      fogStack.push({ terrain: 'sea', number: null });
+    } else {
+      fogStack.push({ terrain: t, number: fogNumbers.pop() });
+    }
+  });
+  board.fogStack = shuffle(fogStack);
+
+  HEX_AXIAL_COORDS_FOG_ISLANDS.forEach((coord, index) => {
+    const hexId = `hex_${index}`;
+    const hex = board.hexes[hexId];
+    if (!hex) return;
+
+    const setup = STANDARD_FOG_ISLANDS_SETUP[index];
+    hex.terrain = setup.terrain;
+    hex.islandId = setup.islandId;
+    hex.isFog = Boolean(setup.isFog);
+    hex.revealed = !setup.isFog;
+
+    if (setup.terrain === 'gold_field') {
+      hex.resource = 'choice';
+    } else if (setup.terrain === 'sea' || setup.terrain === 'fog') {
+      hex.resource = null;
+    } else {
+      const tDef = Object.values(TERRAINS).find(t => t.id === setup.terrain);
+      hex.resource = tDef?.resource || null;
+    }
+
+    if (setup.hasRobber) {
+      hex.hasRobber = true;
+      board.robberHexId = hexId;
+    } else {
+      hex.hasRobber = false;
+    }
+
+    if (setup.hasPirate) {
+      hex.hasPirate = true;
+      board.pirateHexId = hexId;
+    } else {
+      hex.hasPirate = false;
+    }
+  });
+
+  return board;
+}
+
+/**
  * Kiểm tra xem bản đồ có phải là bản đồ Seafarers hay không
  */
 export function isSeafarersBoard(board) {
@@ -801,7 +1828,10 @@ export function isSeafarersBoard(board) {
 export function isSeaEdge(board, edgeId) {
   const edge = board?.edges?.[edgeId];
   if (!edge) return false;
-  return edge.adjacentHexIds.some(hId => board.hexes[hId]?.terrain === 'sea');
+  return edge.adjacentHexIds.some(hId => {
+    const h = board.hexes[hId];
+    return h?.terrain === 'sea' || h?.terrain === 'fog' || h?.isFog;
+  }) || edge.adjacentHexIds.length === 1;
 }
 
 /**
@@ -810,12 +1840,16 @@ export function isSeaEdge(board, edgeId) {
 export function isCoastalEdge(board, edgeId) {
   const edge = board?.edges?.[edgeId];
   if (!edge) return false;
-  const hasSea = edge.adjacentHexIds.some(hId => board.hexes[hId]?.terrain === 'sea');
   const hasLand = edge.adjacentHexIds.some(hId => {
     const t = board.hexes[hId]?.terrain;
     return t && t !== 'sea';
   });
-  return hasSea && hasLand;
+  const hasWater = edge.adjacentHexIds.length === 1 || edge.adjacentHexIds.some(hId => board.hexes[hId]?.terrain === 'sea');
+  return hasSeaOrWater(edge, board) && hasLand;
+}
+
+function hasSeaOrWater(edge, board) {
+  return edge.adjacentHexIds.length === 1 || edge.adjacentHexIds.some(hId => board.hexes[hId]?.terrain === 'sea');
 }
 
 /**

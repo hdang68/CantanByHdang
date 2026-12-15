@@ -219,23 +219,65 @@ test('Server & Socket.IO Multiplayer Infrastructure', async (t) => {
     client6.disconnect();
   });
 
-  await t.test('Lobby: Host selects Basic or Seafarers game mode (10 vs 12 VP)', async () => {
+  await t.test('Lobby: Host selects Basic or Seafarers game mode (10 vs 14/13 VP)', async () => {
     // client2 is host of createdRoomId
     // Non-host (client1 is not even in room, but let's test invalid host or client2)
+    // Switch to Seafarers (Scenario 1 by default: 14 VP)
     const setSeafarers = await new Promise(r => client2.emit('room:set_game_mode', { gameMode: 'seafarers' }, r));
     assert.equal(setSeafarers.success, true);
     assert.equal(setSeafarers.gameMode, 'seafarers');
-    assert.equal(setSeafarers.targetVictoryPoints, 12);
+    assert.equal(setSeafarers.targetVictoryPoints, 14);
     assert.equal(setSeafarers.room.gameMode, 'seafarers');
-    assert.equal(setSeafarers.room.targetVictoryPoints, 12);
+    assert.equal(setSeafarers.room.targetVictoryPoints, 14);
 
-    // Switch back to basic
+    // Select Scenario 2 (The Four Islands: 13 VP)
+    const setScenario2 = await new Promise(r => client2.emit('room:set_scenario', { scenario: 'the_four_islands' }, r));
+    assert.equal(setScenario2.success, true);
+    assert.equal(setScenario2.scenario, 'the_four_islands');
+    assert.equal(setScenario2.targetVictoryPoints, 13);
+    assert.equal(setScenario2.room.scenario, 'the_four_islands');
+    assert.equal(setScenario2.room.targetVictoryPoints, 13);
+    assert.equal(setScenario2.room.board.scenario, 'the_four_islands');
+    assert.equal(Object.keys(setScenario2.room.board.hexes).length, 49);
+
+    // Select Scenario 3 (The Fog Islands: 12 VP)
+    const setScenario3 = await new Promise(r => client2.emit('room:set_scenario', { scenario: 'the_fog_islands' }, r));
+    assert.equal(setScenario3.success, true);
+    assert.equal(setScenario3.scenario, 'the_fog_islands');
+    assert.equal(setScenario3.targetVictoryPoints, 12);
+    assert.equal(setScenario3.room.scenario, 'the_fog_islands');
+    assert.equal(setScenario3.room.targetVictoryPoints, 12);
+    assert.equal(setScenario3.room.board.scenario, 'the_fog_islands');
+    assert.equal(Object.keys(setScenario3.room.board.hexes).length, 42);
+
+    // Select Scenario 4 (Through the Desert: 14 VP)
+    const setScenario4 = await new Promise(r => client2.emit('room:set_scenario', { scenario: 'through_the_desert' }, r));
+    assert.equal(setScenario4.success, true);
+    assert.equal(setScenario4.scenario, 'through_the_desert');
+    assert.equal(setScenario4.targetVictoryPoints, 14);
+    assert.equal(setScenario4.room.scenario, 'through_the_desert');
+    assert.equal(setScenario4.room.targetVictoryPoints, 14);
+    assert.equal(setScenario4.room.board.scenario, 'through_the_desert');
+    assert.equal(Object.keys(setScenario4.room.board.hexes).length, 58);
+
+    // Switch back to basic (10 VP)
     const setBasic = await new Promise(r => client2.emit('room:set_game_mode', { gameMode: 'basic' }, r));
     assert.equal(setBasic.success, true);
     assert.equal(setBasic.gameMode, 'basic');
     assert.equal(setBasic.targetVictoryPoints, 10);
     assert.equal(setBasic.room.gameMode, 'basic');
     assert.equal(setBasic.room.targetVictoryPoints, 10);
+
+    // Select Monopoly game type
+    const setMono = await new Promise(r => client2.emit('room:set_game_type', { gameType: 'monopoly' }, r));
+    assert.equal(setMono.success, true);
+    assert.equal(setMono.gameType, 'monopoly');
+    assert.equal(setMono.room.gameType, 'monopoly');
+
+    // Switch back to Catan
+    const setCatan = await new Promise(r => client2.emit('room:set_game_type', { gameType: 'catan' }, r));
+    assert.equal(setCatan.success, true);
+    assert.equal(setCatan.gameType, 'catan');
   });
 
   // Teardown

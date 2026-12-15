@@ -5,9 +5,18 @@ import {
   create56StandardBoard,
   create56RandomBoard,
   createSeafarersStandardBoard,
-  createSeafarersRandomBoard
+  createSeafarersRandomBoard,
+  createFourIslandsStandardBoard,
+  createFourIslandsRandomBoard,
+  createFogIslandsStandardBoard,
+  createFogIslandsRandomBoard,
+  createThroughTheDesertStandardBoard,
+  createThroughTheDesertRandomBoard,
+  SCENARIOS,
+  getTargetVictoryPoints
 } from './game/board.js';
 import { CatanEngine } from './game/engine.js';
+import { MonopolyEngine } from './monopoly/engine.js';
 
 // Danh sách phòng lưu trong RAM
 const rooms = new Map();
@@ -68,7 +77,9 @@ export function createRoom(hostPlayerName, socketId, isRandomBoard = false) {
     boardMode: isRandomBoard ? 'RANDOM' : 'STANDARD',
     is56Extension: false,
     maxPlayers: 4,
+    gameType: 'catan', // 'catan' | 'monopoly'
     gameMode: 'basic',
+    scenario: 'heading_for_new_shores',
     targetVictoryPoints: 10,
     engine: null
   };
@@ -140,16 +151,26 @@ export function startGameInRoom(roomId, requestingSocketId, options = {}) {
   // Khởi tạo Game Engine (Mặc định xáo trộn ngẫu nhiên thứ tự chơi khi vào game)
   const shouldRandomizeOrder = options.randomizeTurnOrder !== false;
   const is56 = Boolean(room.is56Extension || room.players.length > 4);
-  const gameMode = room.gameMode || 'basic';
-  const targetVictoryPoints = room.targetVictoryPoints || (gameMode === 'seafarers' ? 12 : 10);
-  room.engine = new CatanEngine(room.players, {
-    board: room.board,
-    randomizeTurnOrder: shouldRandomizeOrder,
-    is56,
-    maxPlayers: room.maxPlayers || (is56 ? 6 : 4),
-    gameMode,
-    targetVictoryPoints
-  });
+  const gameType = room.gameType || 'catan';
+
+  if (gameType === 'monopoly') {
+    room.engine = new MonopolyEngine(room.players, {
+      startingCash: options.startingCash || 1500,
+      randomizeTurnOrder: shouldRandomizeOrder
+    });
+  } else {
+    const gameMode = room.gameMode || 'basic';
+    const targetVictoryPoints = room.targetVictoryPoints || getTargetVictoryPoints(gameMode, room.scenario);
+    room.engine = new CatanEngine(room.players, {
+      board: room.board,
+      randomizeTurnOrder: shouldRandomizeOrder,
+      is56,
+      maxPlayers: room.maxPlayers || (is56 ? 6 : 4),
+      gameMode,
+      scenario: room.scenario || 'heading_for_new_shores',
+      targetVictoryPoints
+    });
+  }
 
   // Đồng bộ danh sách người chơi trong phòng theo thứ tự lượt chơi ngẫu nhiên
   if (room.engine?.turnOrder) {
@@ -216,6 +237,19 @@ export function leaveRoom(roomId, socketId) {
   return { room, removedPlayer };
 }
 
+function generateSeafarersBoard(scenario, isRandom) {
+  if (scenario === 'through_the_desert') {
+    return isRandom ? createThroughTheDesertRandomBoard() : createThroughTheDesertStandardBoard();
+  }
+  if (scenario === 'the_fog_islands') {
+    return isRandom ? createFogIslandsRandomBoard() : createFogIslandsStandardBoard();
+  }
+  if (scenario === 'the_four_islands') {
+    return isRandom ? createFourIslandsRandomBoard() : createFourIslandsStandardBoard();
+  }
+  return isRandom ? createSeafarersRandomBoard() : createSeafarersStandardBoard();
+}
+
 export function randomizeRoomBoard(roomId, requestingSocketId) {
   const room = getRoom(roomId);
   if (!room) return { success: false, error: 'Phòng không tồn tại.' };
@@ -227,7 +261,7 @@ export function randomizeRoomBoard(roomId, requestingSocketId) {
   }
 
   if (room.gameMode === 'seafarers') {
-    room.board = createSeafarersRandomBoard();
+    room.board = generateSeafarersBoard(room.scenario, true);
   } else {
     room.board = room.is56Extension ? create56RandomBoard() : createRandomBoard();
   }
@@ -246,7 +280,7 @@ export function setStandardRoomBoard(roomId, requestingSocketId) {
   }
 
   if (room.gameMode === 'seafarers') {
-    room.board = createSeafarersStandardBoard();
+    room.board = generateSeafarersBoard(room.scenario, false);
   } else {
     room.board = room.is56Extension ? create56StandardBoard() : createStandardBoard();
   }
@@ -273,7 +307,7 @@ export function toggleRoom56Extension(roomId, requestingSocketId, is56) {
   room.maxPlayers = shouldEnable ? 6 : 4;
 
   if (room.gameMode === 'seafarers') {
-    room.board = (room.boardMode === 'RANDOM') ? createSeafarersRandomBoard() : createSeafarersStandardBoard();
+    room.board = generateSeafarersBoard(room.scenario, room.boardMode === 'RANDOM');
   } else if (room.boardMode === 'RANDOM') {
     room.board = shouldEnable ? create56RandomBoard() : createRandomBoard();
   } else {
@@ -315,10 +349,10 @@ export function setRoomGameMode(roomId, requestingSocketId, gameMode) {
 
   const validMode = (gameMode === 'seafarers') ? 'seafarers' : 'basic';
   room.gameMode = validMode;
-  room.targetVictoryPoints = (validMode === 'seafarers') ? 12 : 10;
+  room.targetVictoryPoints = getTargetVictoryPoints(validMode, room.scenario);
 
   if (validMode === 'seafarers') {
-    room.board = (room.boardMode === 'RANDOM') ? createSeafarersRandomBoard() : createSeafarersStandardBoard();
+    room.board = generateSeafarersBoard(room.scenario, room.boardMode === 'RANDOM');
   } else {
     if (room.boardMode === 'RANDOM') {
       room.board = room.is56Extension ? create56RandomBoard() : createRandomBoard();
@@ -330,17 +364,55 @@ export function setRoomGameMode(roomId, requestingSocketId, gameMode) {
   return { success: true, room, gameMode: room.gameMode, targetVictoryPoints: room.targetVictoryPoints };
 }
 
+export function setRoomScenario(roomId, requestingSocketId, scenario) {
+  const room = getRoom(roomId);
+  if (!room) return { success: false, error: 'Phòng không tồn tại.' };
+  if (room.status !== 'LOBBY') return { success: false, error: 'Chỉ có thể đổi kịch bản khi đang ở sảnh chờ.' };
+
+  const requestingPlayer = room.players.find(p => p.socketId === requestingSocketId);
+  if (!requestingPlayer || !requestingPlayer.isHost) {
+    return { success: false, error: 'Chỉ chủ phòng mới có quyền đổi kịch bản.' };
+  }
+
+  const validScenarios = ['heading_for_new_shores', 'the_four_islands', 'the_fog_islands', 'through_the_desert'];
+  const validScenario = validScenarios.includes(scenario) ? scenario : 'heading_for_new_shores';
+  room.scenario = validScenario;
+  room.gameMode = 'seafarers';
+  room.targetVictoryPoints = getTargetVictoryPoints('seafarers', validScenario);
+
+  room.board = generateSeafarersBoard(validScenario, room.boardMode === 'RANDOM');
+
+  return { success: true, room, scenario: room.scenario, targetVictoryPoints: room.targetVictoryPoints };
+}
+
+export function setRoomGameType(roomId, requestingSocketId, gameType) {
+  const room = getRoom(roomId);
+  if (!room) return { success: false, error: 'Phòng không tồn tại.' };
+  if (room.status !== 'LOBBY') return { success: false, error: 'Chỉ có thể đổi trò chơi khi đang ở sảnh chờ.' };
+
+  const requestingPlayer = room.players.find(p => p.socketId === requestingSocketId);
+  if (!requestingPlayer || !requestingPlayer.isHost) {
+    return { success: false, error: 'Chỉ chủ phòng mới có quyền đổi trò chơi.' };
+  }
+
+  const validTypes = ['catan', 'monopoly'];
+  room.gameType = validTypes.includes(gameType) ? gameType : 'catan';
+  return { success: true, room, gameType: room.gameType };
+}
+
 export function getRoomPublicView(room) {
   if (!room) return null;
   return {
     id: room.id,
     status: room.status,
     hostId: room.hostId,
+    gameType: room.gameType || 'catan',
     boardMode: room.boardMode || 'STANDARD',
     is56Extension: Boolean(room.is56Extension),
     maxPlayers: room.maxPlayers || (room.is56Extension ? 6 : 4),
     gameMode: room.gameMode || 'basic',
-    targetVictoryPoints: room.targetVictoryPoints || (room.gameMode === 'seafarers' ? 12 : 10),
+    scenario: room.scenario || 'heading_for_new_shores',
+    targetVictoryPoints: room.targetVictoryPoints || getTargetVictoryPoints(room.gameMode, room.scenario),
     players: room.players.map(p => ({
       id: p.id,
       name: p.name,

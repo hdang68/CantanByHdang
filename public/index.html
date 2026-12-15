@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Catan Classic Online - Multiplayer</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=20261018h">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -91,19 +91,43 @@
             <button id="btnLeaveRoom" class="btn btn-danger btn-sm">Rời phòng</button>
           </div>
 
-          <!-- Khu vực tùy chỉnh bản đồ và chế độ chơi trong sảnh chờ -->
+          <!-- Khu vực tùy chỉnh trò chơi và chế độ trong sảnh chờ -->
           <div id="lobbyMapPanel" class="lobby-map-panel">
+            <!-- 1. Chọn Trò chơi: Catan hoặc Cờ Tỷ Phú -->
+            <div class="lobby-game-selection-bar">
+              <span class="lobby-map-label">Trò chơi:</span>
+              <div class="game-type-pills">
+                <button type="button" class="btn-game-type active" id="btnSelectGameCatan" data-type="catan">
+                  🏝️ Catan Classic & Seafarers
+                </button>
+                <button type="button" class="btn-game-type" id="btnSelectGameMonopoly" data-type="monopoly">
+                  🎩 Cờ Tỷ Phú (Monopoly Quốc Tế)
+                </button>
+              </div>
+            </div>
+
             <div class="lobby-map-header">
-              <span class="lobby-map-label">Bản đồ & Chế độ:</span>
+              <span class="lobby-map-label">Chế độ hiện tại:</span>
               <span id="lobbyBoardBadge" class="lobby-board-badge">Bản đồ Tiêu chuẩn</span>
               <span id="lobbyGameModeBadge" class="lobby-mode-badge basic-mode">⛵ Cơ bản (10 điểm)</span>
             </div>
-            <div id="lobbyHostMapActions" class="lobby-map-actions">
-              <div class="game-mode-dropdown-wrapper" title="Chủ phòng: Chọn chế độ Catan Cơ bản (10 điểm) hoặc Seafarer (12 điểm)">
+
+            <!-- Tùy chọn riêng cho CATAN -->
+            <div id="catanLobbyOptions" class="lobby-map-actions">
+              <div class="game-mode-dropdown-wrapper" title="Chủ phòng: Chọn chế độ Catan Cơ bản hoặc Seafarers">
                 <label for="selectGameMode" class="game-mode-label">Chế độ:</label>
                 <select id="selectGameMode" class="game-mode-select">
                   <option value="basic">⛵ Cơ bản (10 điểm)</option>
-                  <option value="seafarers">🌊 Seafarer (12 điểm)</option>
+                  <option value="seafarers">🌊 Seafarers (Thủy thủ)</option>
+                </select>
+              </div>
+              <div id="scenarioDropdownWrapper" class="game-mode-dropdown-wrapper hidden" title="Chủ phòng: Chọn kịch bản Seafarers">
+                <label for="selectScenario" class="game-mode-label">Kịch bản:</label>
+                <select id="selectScenario" class="game-mode-select">
+                  <option value="heading_for_new_shores">Kịch bản 1: Vươn ra biển lớn (14 điểm)</option>
+                  <option value="the_four_islands">Kịch bản 2: Bốn hòn đảo (13 điểm)</option>
+                  <option value="the_fog_islands">Kịch bản 3: Đảo sương mù (12 điểm)</option>
+                  <option value="through_the_desert">Kịch bản 4: Xuyên qua sa mạc (14 điểm)</option>
                 </select>
               </div>
               <label class="map-toggle-switch" title="Chủ phòng: Bật/Tắt chế độ bản đồ ngẫu nhiên">
@@ -116,6 +140,19 @@
                 <span class="map-toggle-slider"></span>
                 <span class="map-toggle-text">👥 Mở rộng 5–6 người</span>
               </label>
+            </div>
+
+            <!-- Tùy chọn riêng cho CỜ TỶ PHÚ (MONOPOLY) -->
+            <div id="monopolyLobbyOptions" class="lobby-map-actions hidden">
+              <div class="monopoly-rule-pill">
+                <span>📜 Luật: <strong>Quốc tế chuẩn 40 ô</strong></span>
+              </div>
+              <div class="monopoly-rule-pill">
+                <span>💵 Tiền khởi đầu: <strong>$1,500</strong></span>
+              </div>
+              <div class="monopoly-rule-pill">
+                <span>🏆 Thắng cược: <strong>Người duy nhất còn lại không phá sản</strong></span>
+              </div>
             </div>
           </div>
 
@@ -295,9 +332,6 @@
               </div>
 
               <div class="dock-actions-group">
-                <button id="btnMoveShip" class="btn btn-outline btn-dock seafarers-only hidden" disabled title="Di chuyển 1 con tàu ở cuối tuyến mở">
-                  ⛵ Chuyển tàu
-                </button>
                 <button id="btnEndTurn" class="btn btn-danger btn-dock btn-end-turn" disabled title="Kết thúc lượt của bạn">
                   ⏭️ Hết lượt
                 </button>
@@ -406,6 +440,40 @@
               </div>
             </div>
           </aside>
+
+          <!-- ======================================================== -->
+          <!-- BÀN CHƠI CỜ TỶ PHÚ (MONOPOLY TABLE CONTAINER)            -->
+          <!-- ======================================================== -->
+          <div id="monopolyTableContainer" class="monopoly-table-container hidden">
+            <!-- Cột Trái: HUD Người chơi Cờ Tỷ Phú -->
+            <div id="monopolyHudPlayers" class="monopoly-players-column">
+              <!-- Render dynamic player cards by MonopolyUI -->
+            </div>
+
+            <!-- Khung Giữa: Bàn Cờ SVG Cờ Tỷ Phú & Action Dock -->
+            <main id="monopolyCenterStage" class="monopoly-center-stage">
+              <div id="monopolySvgContainer" class="monopoly-svg-container">
+                <!-- Svg Board rendered here -->
+              </div>
+
+              <!-- Thanh Dock Điều Khiển & Hành Động của Cờ Tỷ Phú -->
+              <div id="monopolyActionDock" class="hud-floating-tab monopoly-dock">
+                <span class="hud-drag-handle dock-drag-handle" title="Kéo thả di chuyển">⠿</span>
+                <div class="monopoly-dock-actions">
+                  <button id="btnMonopolyRoll" class="btn btn-primary btn-dock pulse-btn">🎲 LẮC XÚC XẮC</button>
+                  <button id="btnMonopolyBuy" class="btn btn-success btn-dock hidden">💰 MUA ĐẤT</button>
+                  <button id="btnMonopolyDecline" class="btn btn-warning btn-dock hidden">🔨 ĐẤU GIÁ</button>
+                  <button id="btnMonopolyManage" class="btn btn-accent btn-dock">🏡 XÂY / THẾ CHẤP</button>
+                  <button id="btnMonopolyJailFine" class="btn btn-warning btn-dock hidden">💰 NỘP PHẠT $50</button>
+                  <button id="btnMonopolyJailCard" class="btn btn-info btn-dock hidden">🎫 DÙNG THẺ RA TÙ</button>
+                  <button id="btnMonopolyTrade" class="btn btn-secondary btn-dock">🤝 TRAO ĐỔI</button>
+                  <button id="btnMonopolyPayDebt" class="btn btn-success btn-dock hidden">💸 TRẢ NỢ</button>
+                  <button id="btnMonopolyBankruptcy" class="btn btn-danger btn-dock hidden">🛑 PHÁ SẢN</button>
+                  <button id="btnMonopolyEndTurn" class="btn btn-dock btn-end-turn hidden">⏩ HẾT LƯỢT</button>
+                </div>
+              </div>
+            </main>
+          </div>
         </div>
 
         <!-- Khung chứa các phần tử phụ tương thích code cũ -->
@@ -991,6 +1059,133 @@
       </div>
     </div>
 
+    <!-- ======================================================== -->
+    <!-- CÁC MODAL CHO CỜ TỶ PHÚ (MONOPOLY MODALS)                -->
+    <!-- ======================================================== -->
+
+    <!-- Modal 1: Title Deed (Sổ đỏ Bất động sản Cờ Tỷ Phú) -->
+    <div id="modalMonopolyDeed" class="modal-backdrop hidden">
+      <div class="modal-card monopoly-deed-modal">
+        <div class="deed-header" id="deedColorHeader">
+          <span class="deed-sub">GIẤY CHỨNG NHẬN QUYỀN SỞ HỮU</span>
+          <h3 id="deedName">Đại lộ Địa Trung Hải</h3>
+          <span id="deedEnglish" class="deed-english">Mediterranean Avenue</span>
+        </div>
+        <div class="deed-body">
+          <div id="deedRentTable" class="deed-rent-table">
+            <!-- Rendered by MonopolyUI -->
+          </div>
+          <div id="deedMortgage" class="deed-mortgage-info"></div>
+          <div id="deedActions" class="deed-actions-row"></div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary close-monopoly-modal">Đóng</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal 2: Đấu giá Bất động sản -->
+    <div id="modalMonopolyAuction" class="modal-backdrop hidden">
+      <div class="modal-card monopoly-auction-modal">
+        <div class="modal-header">
+          <h3>🔨 PHIÊN ĐẤU GIÁ CÔNG KHAI</h3>
+        </div>
+        <div class="modal-body">
+          <div class="auction-property-banner">
+            <span class="banner-sub">TÀI SẢN ĐANG ĐẤU GIÁ</span>
+            <h4 id="auctionPropName">Đại lộ Illinois</h4>
+          </div>
+          <div class="auction-bid-stats">
+            <div class="stat-box">
+              <span>Mức giá cao nhất:</span>
+              <strong id="auctionHighestBid" class="text-gold">$10</strong>
+            </div>
+            <div class="stat-box">
+              <span>Người đang dẫn đầu:</span>
+              <strong id="auctionHighestBidder" class="text-cyan">Chưa có</strong>
+            </div>
+          </div>
+          <div class="auction-input-group">
+            <label for="inputAuctionBid">Mức giá bạn muốn đặt ($):</label>
+            <input type="number" id="inputAuctionBid" class="form-input" min="20" step="10">
+          </div>
+          <div class="auction-actions">
+            <button id="btnAuctionPlaceBid" class="btn btn-success">🏷️ Đặt giá</button>
+            <button id="btnAuctionPass" class="btn btn-danger">🏳️ Bỏ cuộc (Pass)</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal 3: Trao đổi Bất động sản & Tiền mặt -->
+    <div id="modalMonopolyTrade" class="modal-backdrop hidden">
+      <div class="modal-card monopoly-trade-modal">
+        <div class="modal-header">
+          <h3>🤝 TRAO ĐỔI TÀI SẢN</h3>
+          <button class="btn-close-modal close-monopoly-modal">&times;</button>
+        </div>
+        <div class="modal-body">
+          <div class="form-group">
+            <label for="tradePartnerSelect">Đối tác trao đổi:</label>
+            <select id="tradePartnerSelect" class="form-select"></select>
+          </div>
+          <div class="trade-grid-columns">
+            <div class="trade-col">
+              <h4>BẠN ĐƯA RA:</h4>
+              <div class="cash-input-row">
+                <label>Tiền mặt ($):</label>
+                <input type="number" id="tradeGiveCash" class="form-input" min="0" value="0" step="10">
+              </div>
+              <div id="tradeGivePropsList" class="trade-props-checkbox-list"></div>
+            </div>
+            <div class="trade-col">
+              <h4>BẠN NHẬN VỀ:</h4>
+              <div class="cash-input-row">
+                <label>Tiền mặt ($):</label>
+                <input type="number" id="tradeReceiveCash" class="form-input" min="0" value="0" step="10">
+              </div>
+              <div id="tradeReceivePropsList" class="trade-props-checkbox-list"></div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button id="btnSubmitMonopolyTrade" class="btn btn-primary">Gửi Đề Nghị Trao Đổi</button>
+          <button class="btn btn-secondary close-monopoly-modal">Hủy</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal 4: Rút lá bài Cơ Hội / Khí Vận -->
+    <div id="modalMonopolyCard" class="modal-backdrop hidden">
+      <div class="modal-card monopoly-card-popup">
+        <div class="popup-card-inner">
+          <span id="cardPopupType" class="card-badge chance">CƠ HỘI</span>
+          <div id="cardPopupIcon" class="card-large-icon">❓</div>
+          <h3 id="cardPopupTitle">Tiến về ô Bắt Đầu</h3>
+          <p id="cardPopupText">Tiến thẳng đến ô Bắt Đầu (GO). Nhận $200.</p>
+          <button class="btn btn-primary close-monopoly-modal">Đã hiểu</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal 5: Quản lý Xây nhà & Thế chấp -->
+    <div id="modalMonopolyBuild" class="modal-backdrop hidden">
+      <div class="modal-card monopoly-build-modal">
+        <div class="modal-header">
+          <h3>🏡 QUẢN LÝ BẤT ĐỘNG SẢN & XÂY DỰNG</h3>
+          <button class="btn-close-modal close-monopoly-modal">&times;</button>
+        </div>
+        <div class="modal-body">
+          <div id="buildManagerList" class="build-manager-list">
+            <!-- Rendered by MonopolyUI -->
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary close-monopoly-modal">Đóng</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Footer (Chỉ hiển thị ở màn hình chờ ngoài) -->
     <footer id="mainAppFooter" class="app-footer">
       <p>Catan Classic Online Engine &bull; Socket.IO Realtime Multiplayer</p>
@@ -1000,6 +1195,6 @@
   <!-- Socket.IO Client Library -->
   <script src="/socket.io/socket.io.js"></script>
   <!-- Main Script Module -->
-  <script type="module" src="/js/main.js?v=20261018c"></script>
+  <script type="module" src="/js/main.js?v=20261018h"></script>
 </body>
 </html>

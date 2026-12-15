@@ -232,7 +232,7 @@ test('Development Cards: Purchase and Turn-Played Restrictions', () => {
   }
 });
 
-test('Game Mode: Basic (10 VP) vs Seafarers (12 VP) win condition', () => {
+test('Game Mode: Basic (10 VP), Scenario 1 (14 VP), and Scenario 2 (13 VP) standard win condition', () => {
   const players = [
     { id: 'p1', name: 'Alice' },
     { id: 'p2', name: 'Bob' }
@@ -251,33 +251,37 @@ test('Game Mode: Basic (10 VP) vs Seafarers (12 VP) win condition', () => {
   assert.equal(basicEngine.phase, GAME_PHASES.GAME_OVER);
   assert.equal(basicEngine.winnerId, 'p1');
 
-  // 2. Seafarers Engine: target 12 VP
-  const seafarersEngine = new CatanEngine(players, { gameMode: 'seafarers' });
-  assert.equal(seafarersEngine.targetVictoryPoints, 12);
+  // 2. Seafarers Scenario 1 Engine: target 14 VP
+  const seafarersEngine = new CatanEngine(players, { gameMode: 'seafarers', scenario: 'heading_for_new_shores' });
+  assert.equal(seafarersEngine.targetVictoryPoints, 14);
   assert.equal(seafarersEngine.gameMode, 'seafarers');
 
-  // Give Alice 10 VP -> In Seafarers, 10 VP must NOT trigger game over!
+  // Give Alice 13 VP -> In Scenario 1 (14 VP), 13 VP must NOT trigger game over!
   seafarersEngine.phase = GAME_PHASES.TURN_MAIN;
   seafarersEngine.currentTurnIndex = 0; // Alice turn
-  seafarersEngine.players.p1.devCards = Array(10).fill(null).map((_, i) => ({ id: `vp_${i}`, type: 'victory_point' }));
+  seafarersEngine.players.p1.devCards = Array(13).fill(null).map((_, i) => ({ id: `vp_${i}`, type: 'victory_point' }));
   seafarersEngine.updateScores();
-  assert.notEqual(seafarersEngine.phase, GAME_PHASES.GAME_OVER, '10 VP in Seafarers does not trigger win');
+  assert.notEqual(seafarersEngine.phase, GAME_PHASES.GAME_OVER, '13 VP in Scenario 1 does not trigger win');
   assert.equal(seafarersEngine.winnerId, null);
 
-  // Give Alice 11 VP -> Still not winning
-  seafarersEngine.players.p1.devCards.push({ id: 'vp_10', type: 'victory_point' });
+  // Give Alice 14th VP -> Now Alice wins Scenario 1!
+  seafarersEngine.players.p1.devCards.push({ id: 'vp_13', type: 'victory_point' });
   seafarersEngine.updateScores();
-  assert.notEqual(seafarersEngine.phase, GAME_PHASES.GAME_OVER, '11 VP in Seafarers does not trigger win');
-  assert.equal(seafarersEngine.winnerId, null);
-
-  // Give Alice 12th VP -> Now Alice wins Seafarers!
-  seafarersEngine.players.p1.devCards.push({ id: 'vp_11', type: 'victory_point' });
-  seafarersEngine.updateScores();
-  assert.equal(seafarersEngine.phase, GAME_PHASES.GAME_OVER, '12 VP in Seafarers triggers win');
+  assert.equal(seafarersEngine.phase, GAME_PHASES.GAME_OVER, '14 VP in Scenario 1 triggers win');
   assert.equal(seafarersEngine.winnerId, 'p1');
 
   // Player view checks
   const pView = seafarersEngine.getPlayerView('p1');
   assert.equal(pView.gameMode, 'seafarers');
-  assert.equal(pView.targetVictoryPoints, 12);
+  assert.equal(pView.targetVictoryPoints, 14);
+
+  // 3. Seafarers Scenario 2 Engine: target 13 VP
+  const fourIslandsEngine = new CatanEngine(players, { gameMode: 'seafarers', scenario: 'the_four_islands' });
+  assert.equal(fourIslandsEngine.targetVictoryPoints, 13);
+  fourIslandsEngine.phase = GAME_PHASES.TURN_MAIN;
+  fourIslandsEngine.currentTurnIndex = 0;
+  fourIslandsEngine.players.p1.devCards = Array(13).fill(null).map((_, i) => ({ id: `vp_fi_${i}`, type: 'victory_point' }));
+  fourIslandsEngine.updateScores();
+  assert.equal(fourIslandsEngine.phase, GAME_PHASES.GAME_OVER, '13 VP in Scenario 2 triggers win');
+  assert.equal(fourIslandsEngine.winnerId, 'p1');
 });

@@ -20,10 +20,10 @@ export const BOARD_CONFIG_6P = {
 
 export const BOARD_CONFIG_SEAFARERS = {
   HEX_RADIUS: 52,      // Bán kính mỗi ô lục giác cho Seafarers 48 ô
-  BOARD_WIDTH: 1160,   // Kích thước viewBox SVG Seafarers
-  BOARD_HEIGHT: 1000,
-  CENTER_X: 580,       // Tâm của bàn cờ Seafarers
-  CENTER_Y: 500
+  BOARD_WIDTH: 1100,   // Kích thước viewBox SVG Seafarers
+  BOARD_HEIGHT: 880,
+  CENTER_X: 550,       // Tâm của bàn cờ Seafarers
+  CENTER_Y: 440
 };
 
 export function getActiveBoardConfig(is56 = false, isSeafarers = false) {
@@ -87,6 +87,13 @@ export const TERRAIN_THEMES = {
     stroke: '#12354c',
     text: '#ffffff',
     icon: '🌊'
+  },
+  fog: {
+    name: 'Vùng Sương Mù',
+    fill: '#2c3e50',
+    stroke: '#1a252f',
+    text: '#ffffff',
+    icon: '🌫️'
   }
 };
 

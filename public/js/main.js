@@ -1,8 +1,8 @@
 // Main Frontend Controller - Modern 3-Column Tabletop, Drag-and-Drop & Particle Animations
-import { initSocket, measurePing, emitAsync } from './socket.js?v=20261018c';
-import { SvgBoardRenderer } from './board/svgRenderer.js?v=20261018c';
-import { BoardInteractions } from './board/interactions.js?v=20261018c';
-import { sound } from './audio/soundEngine.js?v=20261018c';
+import { initSocket, getSocket, measurePing, emitAsync } from './socket.js?v=20261018f';
+import { SvgBoardRenderer } from './board/svgRenderer.js?v=20261018h';
+import { BoardInteractions } from './board/interactions.js?v=20261018f';
+import { sound } from './audio/soundEngine.js?v=20261018f';
 import {
   animateHarvestProduction,
   animateSpendResources,
@@ -14,7 +14,12 @@ import {
   spawnFlyingItem,
   spawnFlyingChip,
   getTableCenterPos
-} from './animations.js?v=20261018c';
+} from './animations.js?v=20261018f';
+import { MonopolyRenderer } from './monopoly/monopolyRenderer.js';
+import { MonopolyUI } from './monopoly/monopolyUI.js';
+
+let monopolyRenderer = null;
+let monopolyUI = null;
 
 // Trạng thái cục bộ của Client
 const state = {
@@ -102,6 +107,8 @@ const toggleRandomBoard = document.getElementById('toggleRandomBoard');
 const toggle56Players = document.getElementById('toggle56Players');
 const maxPlayerCount = document.getElementById('maxPlayerCount');
 const selectGameMode = document.getElementById('selectGameMode');
+const selectScenario = document.getElementById('selectScenario');
+const scenarioDropdownWrapper = document.getElementById('scenarioDropdownWrapper');
 const lobbyGameModeBadge = document.getElementById('lobbyGameModeBadge');
 const victoryDescText = document.getElementById('victoryDescText');
 
@@ -152,7 +159,6 @@ const stockRoads = document.getElementById('stockRoads');
 const stockShips = document.getElementById('stockShips');
 const stockDevCards = document.getElementById('stockDevCards');
 const pillFreeShip = document.getElementById('pillFreeShip');
-const btnMoveShip = document.getElementById('btnMoveShip');
 
 const btnEndTurn = document.getElementById('btnEndTurn');
 const btnOpenDevCards = document.getElementById('btnOpenDevCards');
@@ -390,8 +396,37 @@ function renderBoard(boardData) {
     onBuildingPlaced: (type) => sound.playBuild(type),
     onRoadPlaced: () => sound.playBuild('road'),
     onRobberMoved: () => sound.playRobber(),
-    onRobberClicked: () => addLog('Hãy bấm hoặc kéo Tên cướp vào một ô lục giác khác để di chuyển!', 'info')
+    onRobberClicked: () => addLog('Hãy bấm hoặc kéo Tên cướp vào một ô lục giác khác để di chuyển!', 'info'),
+    onShipMove: (fromEdgeId, toEdgeId) => handleDirectShipMove(fromEdgeId, toEdgeId)
   });
+
+  if (state.gameState) {
+    const isMyTurn = (state.gameState.currentTurnPlayerId === state.playerId);
+    state.boardRenderer.updatePlayerContext({
+      playerId: state.playerId,
+      isMyTurn: Boolean(isMyTurn),
+      phase: state.gameState.phase,
+      shipMovedThisTurn: Boolean(state.gameState.shipMovedThisTurn)
+    });
+  }
+}
+
+// Di chuyển trực tiếp Tàu khi người chơi KÉO THẢ từ cạnh này sang cạnh khác
+async function handleDirectShipMove(fromEdgeId, toEdgeId) {
+  if (!state.gameState || state.gameState.phase !== 'TURN_MAIN') return;
+  if (state.gameState.currentTurnPlayerId !== state.playerId) return;
+
+  try {
+    const res = await emitAsync('game:move_ship', { fromEdgeId, toEdgeId });
+    if (!res.success) {
+      addLog(res.error || 'Không thể di chuyển tàu đến vị trí này.', 'error');
+    } else {
+      sound.playBuild('ship');
+      addLog('⛵ Đã di chuyển con tàu thành công!', 'success');
+    }
+  } catch (err) {
+    addLog(err.message, 'error');
+  }
 }
 
 // ========================================================
@@ -418,12 +453,6 @@ function handleBoardEdgeClick(edgeId) {
   const isMyTurn = (state.gameState.currentTurnPlayerId === state.playerId);
   if (!isMyTurn) return;
 
-  // Xử lý di chuyển Tàu (Move Ship)
-  if (state.shipMoveState.isMoving) {
-    handleShipMoveEdgeClick(edgeId);
-    return;
-  }
-
   const phase = state.gameState.phase;
   // Cho phép Click trực tiếp để đặt Đường hoặc Tàu trong giai đoạn khởi đầu
   if (phase === 'SETUP_ROUND_1' || phase === 'SETUP_ROUND_2') {
@@ -441,58 +470,6 @@ function handleBoardEdgeClick(edgeId) {
       }
     }
   }
-}
-
-function handleShipMoveEdgeClick(edgeId) {
-  const edge = state.board?.edges?.[edgeId] || state.gameState?.board?.edges?.[edgeId];
-  if (!edge) return;
-
-  if (!state.shipMoveState.fromEdgeId) {
-    // Bước 1: Chọn con tàu cần di chuyển
-    if (!edge.ship || edge.ship.playerId !== state.playerId) {
-      addLog('Vui lòng chọn một con tàu của bạn để di chuyển!', 'warning');
-      return;
-    }
-    state.shipMoveState.fromEdgeId = edgeId;
-    addLog(`Đã chọn con tàu tại cạnh ${edgeId}. Bây giờ hãy bấm vào cạnh biển đích đến hợp lệ!`, 'info');
-    if (btnMoveShip) {
-      btnMoveShip.textContent = '⚓ Bấm cạnh đích... (Hủy)';
-      btnMoveShip.classList.add('btn-warning');
-    }
-    state.boardRenderer?.highlightDropTargets('ship', { playerId: state.playerId });
-  } else {
-    // Bước 2: Chọn cạnh đích
-    const fromEdgeId = state.shipMoveState.fromEdgeId;
-    if (edgeId === fromEdgeId) {
-      cancelShipMove();
-      addLog('Đã hủy di chuyển tàu.', 'info');
-      return;
-    }
-
-    emitAsync('game:move_ship', { fromEdgeId, toEdgeId: edgeId })
-      .then(res => {
-        if (!res.success) {
-          addLog(res.error || 'Không thể di chuyển tàu đến vị trí này.', 'error');
-        } else {
-          sound.playBuild('ship');
-          addLog('Đã di chuyển con tàu thành công!', 'success');
-        }
-      })
-      .catch(err => addLog(err.message, 'error'))
-      .finally(() => {
-        cancelShipMove();
-      });
-  }
-}
-
-function cancelShipMove() {
-  state.shipMoveState.isMoving = false;
-  state.shipMoveState.fromEdgeId = null;
-  if (btnMoveShip) {
-    btnMoveShip.textContent = '⛵ Chuyển tàu';
-    btnMoveShip.classList.remove('btn-warning');
-  }
-  state.boardRenderer?.clearDropTargetHighlights();
 }
 
 function handleBoardPortClick(port) {
@@ -754,6 +731,56 @@ function updateGameHud(gameState) {
   // Bật chế độ Fullscreen Table Mode
   document.body.classList.add('in-game-mode');
   lobbySection.classList.add('hidden');
+
+  const monopolyTableContainer = document.getElementById('monopolyTableContainer');
+  const hudPlayersWidget = document.getElementById('hudPlayersWidget');
+  const viewerHandSection = document.getElementById('viewerHandSection');
+  const inGameCenterStage = document.getElementById('inGameCenterStage');
+  const inGameRightPanel = document.getElementById('inGameRightPanel');
+
+  // ==========================================
+  // XỬ LÝ GIAO DIỆN CỜ TỶ PHÚ (MONOPOLY)
+  // ==========================================
+  if (gameState.gameType === 'monopoly') {
+    if (hudPlayersWidget) hudPlayersWidget.classList.add('hidden');
+    if (viewerHandSection) viewerHandSection.classList.add('hidden');
+    if (inGameCenterStage) inGameCenterStage.classList.add('hidden');
+    if (inGameRightPanel) inGameRightPanel.classList.add('hidden');
+    if (monopolyTableContainer) monopolyTableContainer.classList.remove('hidden');
+
+    if (!monopolyRenderer) {
+      const monopolySvgContainer = document.getElementById('monopolySvgContainer');
+      monopolyUI = new MonopolyUI(getSocket(), () => state.gameState);
+      monopolyRenderer = new MonopolyRenderer(monopolySvgContainer, (space) => {
+        monopolyUI.showSpaceDeed(space);
+      });
+    }
+
+    // Tự động gán playerId nếu F5
+    if (!state.playerId && gameState.players && gameState.players.length > 0) {
+      const matched = gameState.players.find(p => p.name === state.playerName) || gameState.players[0];
+      if (matched) state.playerId = matched.id;
+    }
+
+    const isMyTurn = (gameState.currentTurnPlayerId === state.playerId);
+    if (isMyTurn && state.prevTurnPlayerId !== state.playerId) {
+      sound.playTurnNotification();
+    }
+    state.prevTurnPlayerId = gameState.currentTurnPlayerId;
+
+    monopolyRenderer.render(gameState);
+    monopolyUI.update(gameState, state.playerId);
+    return;
+  }
+
+  // ==========================================
+  // XỬ LÝ GIAO DIỆN CATAN CLASSIC & SEAFARERS
+  // ==========================================
+  if (monopolyTableContainer) monopolyTableContainer.classList.add('hidden');
+  if (hudPlayersWidget) hudPlayersWidget.classList.remove('hidden');
+  if (viewerHandSection) viewerHandSection.classList.remove('hidden');
+  if (inGameCenterStage) inGameCenterStage.classList.remove('hidden');
+  if (inGameRightPanel) inGameRightPanel.classList.remove('hidden');
 
   // Bật / tắt các thành phần thuộc bản mở rộng Seafarers
   document.querySelectorAll('.seafarers-only').forEach(el => {
@@ -1045,25 +1072,6 @@ function updateGameHud(gameState) {
       pillFreeShip?.classList.add('hidden');
     }
 
-    // Điều khiển nút Di chuyển tàu (Move Ship)
-    if (btnMoveShip && gameState.isSeafarers) {
-      const hasShipsOnBoard = ((pieces.shipsRemaining ?? 15) < 15);
-      const canMoveShip = Boolean(isMyTurn && isMain && !gameState.shipMovedThisTurn && hasShipsOnBoard);
-      btnMoveShip.disabled = !canMoveShip;
-      if (!state.shipMoveState.isMoving) {
-        if (!isMyTurn) {
-          btnMoveShip.title = 'Chưa tới lượt của bạn';
-        } else if (!isMain) {
-          btnMoveShip.title = 'Chưa tới giai đoạn hành động chính';
-        } else if (gameState.shipMovedThisTurn) {
-          btnMoveShip.title = 'Bạn đã di chuyển 1 con tàu trong lượt này rồi';
-        } else if (!hasShipsOnBoard) {
-          btnMoveShip.title = 'Bạn chưa có con tàu nào trên bàn cờ';
-        } else {
-          btnMoveShip.title = 'Di chuyển 1 con tàu ở cuối tuyến mở sang vị trí hợp lệ khác';
-        }
-      }
-    }
   }
 
   // 6. Các nút hành động
@@ -1126,6 +1134,12 @@ function updateGameHud(gameState) {
       renderBoard(gameState.board);
     } else {
       state.boardRenderer.syncBoard(gameState.board);
+      state.boardRenderer.updatePlayerContext({
+        playerId: state.playerId,
+        isMyTurn: Boolean(isMyTurn),
+        phase: gameState.phase,
+        shipMovedThisTurn: Boolean(gameState.shipMovedThisTurn)
+      });
     }
   }
 
@@ -1187,7 +1201,7 @@ function updateGameHud(gameState) {
     if (state.prevPhase !== 'GAME_OVER') {
       sound.playVictory();
     }
-    const targetVp = gameState.targetVictoryPoints || (gameState.gameMode === 'seafarers' ? 12 : 10);
+    const targetVp = gameState.targetVictoryPoints || (gameState.gameMode === 'seafarers' ? (gameState.scenario === 'the_four_islands' ? 13 : 14) : 10);
     const winner = gameState.players[gameState.winnerId];
     victoryWinnerName.textContent = winner ? winner.name : 'Người chiến thắng';
     if (victoryDescText) {
@@ -1597,7 +1611,7 @@ function renderLeftPlayersPanel(gameState) {
       const devCount = isMe
         ? (p.devCards?.filter(c => !c.isPlayed).length || 0)
         : (p.totalDevCardCount || 0);
-      const targetVp = state.gameState?.targetVictoryPoints || (state.gameState?.gameMode === 'seafarers' ? 12 : 10);
+      const targetVp = state.gameState?.targetVictoryPoints || (state.gameState?.gameMode === 'seafarers' ? (state.gameState?.scenario === 'the_four_islands' ? 13 : 14) : 10);
       const vp = isMe ? (p.totalVictoryPoints || 0) : (p.publicVictoryPoints || 0);
 
       const colorHex = p.color?.hex || std.hex;
@@ -3193,47 +3207,99 @@ function renderPlayerSlots(room) {
   if (maxPlayerCount) maxPlayerCount.textContent = maxSlots;
   playerList.innerHTML = '';
 
-  // 3. Cập nhật trạng thái bản đồ và quyền điều khiển map của chủ phòng trong sảnh chờ
-  const isRandom = (room.boardMode === 'RANDOM');
-  const is56 = Boolean(room.is56Extension);
-  if (lobbyBoardBadge) {
-    let modeText = '';
-    if (is56) {
-      modeText = isRandom ? '🎲 Random Map (5–6 người)' : '🗺️ Bản đồ Mở rộng (5–6 người)';
-    } else {
-      modeText = isRandom ? '🎲 Bản đồ Ngẫu nhiên' : '🗺️ Bản đồ Tiêu chuẩn';
+  // 3. Cập nhật trạng thái bản đồ và quyền điều khiển của chủ phòng trong sảnh chờ
+  const isMonopoly = (room.gameType === 'monopoly');
+  const btnSelectGameCatan = document.getElementById('btnSelectGameCatan');
+  const btnSelectGameMonopoly = document.getElementById('btnSelectGameMonopoly');
+  const catanLobbyOptions = document.getElementById('catanLobbyOptions');
+  const monopolyLobbyOptions = document.getElementById('monopolyLobbyOptions');
+
+  if (btnSelectGameCatan) {
+    btnSelectGameCatan.classList.toggle('active', !isMonopoly);
+    btnSelectGameCatan.disabled = !isHost;
+  }
+  if (btnSelectGameMonopoly) {
+    btnSelectGameMonopoly.classList.toggle('active', isMonopoly);
+    btnSelectGameMonopoly.disabled = !isHost;
+  }
+
+  if (catanLobbyOptions) catanLobbyOptions.classList.toggle('hidden', isMonopoly);
+  if (monopolyLobbyOptions) monopolyLobbyOptions.classList.toggle('hidden', !isMonopoly);
+
+  if (isMonopoly) {
+    if (lobbyBoardBadge) {
+      lobbyBoardBadge.textContent = '🎩 Bản cờ Cờ Tỷ Phú';
+      lobbyBoardBadge.classList.remove('random-mode');
     }
-    lobbyBoardBadge.textContent = modeText;
-    lobbyBoardBadge.classList.toggle('random-mode', isRandom);
-  }
-  if (boardModeBadge) {
-    let modeText = '';
-    if (is56) {
-      modeText = isRandom ? '🎲 Random Map (5–6 người)' : '🗺️ Bản đồ Mở rộng (5–6 người)';
-    } else {
-      modeText = isRandom ? '🎲 Bản đồ Ngẫu nhiên' : '🗺️ Bản đồ Tiêu chuẩn';
+    if (boardModeBadge) {
+      boardModeBadge.textContent = '🎩 Cờ Tỷ Phú Quốc Tế';
+      boardModeBadge.classList.remove('random-mode');
     }
-    boardModeBadge.textContent = modeText;
-    boardModeBadge.classList.toggle('random-mode', isRandom);
-  }
-  if (toggleRandomBoard) {
-    toggleRandomBoard.checked = isRandom;
-    toggleRandomBoard.disabled = !isHost;
-  }
-  if (toggle56Players) {
-    toggle56Players.checked = is56;
-    toggle56Players.disabled = !isHost;
-  }
-  const isSeafarers = (room.gameMode === 'seafarers');
-  const targetVP = room.targetVictoryPoints || (isSeafarers ? 12 : 10);
-  if (selectGameMode) {
-    selectGameMode.value = room.gameMode || 'basic';
-    selectGameMode.disabled = !isHost;
-  }
-  if (lobbyGameModeBadge) {
-    lobbyGameModeBadge.textContent = isSeafarers ? `🌊 Seafarer (${targetVP} điểm)` : `⛵ Cơ bản (${targetVP} điểm)`;
-    lobbyGameModeBadge.classList.toggle('seafarers-mode', isSeafarers);
-    lobbyGameModeBadge.classList.toggle('basic-mode', !isSeafarers);
+    if (lobbyGameModeBadge) {
+      lobbyGameModeBadge.textContent = '🏆 Luật Quốc Tế Chuẩn (40 ô)';
+      lobbyGameModeBadge.className = 'lobby-mode-badge basic-mode';
+    }
+  } else {
+    const isRandom = (room.boardMode === 'RANDOM');
+    const is56 = Boolean(room.is56Extension);
+    if (lobbyBoardBadge) {
+      let modeText = '';
+      if (is56) {
+        modeText = isRandom ? '🎲 Random Map (5–6 người)' : '🗺️ Bản đồ Mở rộng (5–6 người)';
+      } else {
+        modeText = isRandom ? '🎲 Bản đồ Ngẫu nhiên' : '🗺️ Bản đồ Tiêu chuẩn';
+      }
+      lobbyBoardBadge.textContent = modeText;
+      lobbyBoardBadge.classList.toggle('random-mode', isRandom);
+    }
+    if (boardModeBadge) {
+      let modeText = '';
+      if (is56) {
+        modeText = isRandom ? '🎲 Random Map (5–6 người)' : '🗺️ Bản đồ Mở rộng (5–6 người)';
+      } else {
+        modeText = isRandom ? '🎲 Bản đồ Ngẫu nhiên' : '🗺️ Bản đồ Tiêu chuẩn';
+      }
+      boardModeBadge.textContent = modeText;
+      boardModeBadge.classList.toggle('random-mode', isRandom);
+    }
+    if (toggleRandomBoard) {
+      toggleRandomBoard.checked = isRandom;
+      toggleRandomBoard.disabled = !isHost;
+    }
+    if (toggle56Players) {
+      toggle56Players.checked = is56;
+      toggle56Players.disabled = !isHost;
+    }
+    const isSeafarers = (room.gameMode === 'seafarers');
+    const targetVP = room.targetVictoryPoints || (isSeafarers ? (room.scenario === 'the_four_islands' ? 13 : 14) : 10);
+    if (selectGameMode) {
+      selectGameMode.value = room.gameMode || 'basic';
+      selectGameMode.disabled = !isHost;
+    }
+    if (scenarioDropdownWrapper) {
+      scenarioDropdownWrapper.classList.toggle('hidden', !isSeafarers);
+    }
+    if (selectScenario) {
+      selectScenario.value = room.scenario || 'heading_for_new_shores';
+      selectScenario.disabled = !isHost;
+    }
+    if (lobbyGameModeBadge) {
+      if (isSeafarers) {
+        let scenarioText = 'Vươn ra biển lớn';
+        if (room.scenario === 'the_four_islands') {
+          scenarioText = 'Bốn hòn đảo';
+        } else if (room.scenario === 'the_fog_islands') {
+          scenarioText = 'Đảo sương mù';
+        } else if (room.scenario === 'through_the_desert') {
+          scenarioText = 'Xuyên qua sa mạc';
+        }
+        lobbyGameModeBadge.textContent = `🌊 Seafarers: ${scenarioText} (${targetVP} điểm)`;
+      } else {
+        lobbyGameModeBadge.textContent = `⛵ Cơ bản (${targetVP} điểm)`;
+      }
+      lobbyGameModeBadge.classList.toggle('seafarers-mode', isSeafarers);
+      lobbyGameModeBadge.classList.toggle('basic-mode', !isSeafarers);
+    }
   }
   if (lobbyHostMapActions) {
     lobbyHostMapActions.style.display = isHost ? 'flex' : 'none';
@@ -3411,6 +3477,12 @@ function showJoinView() {
   }
   if (selectGameMode) {
     selectGameMode.value = 'basic';
+  }
+  if (selectScenario) {
+    selectScenario.value = 'heading_for_new_shores';
+  }
+  if (scenarioDropdownWrapper) {
+    scenarioDropdownWrapper.classList.add('hidden');
   }
   if (lobbyGameModeBadge) {
     lobbyGameModeBadge.textContent = '⛵ Cơ bản (10 điểm)';
@@ -3933,9 +4005,10 @@ async function init() {
         if (state.room) selectGameMode.value = state.room.gameMode || 'basic';
       } else {
         sound.playSuccess();
+        const targetVP = res.targetVictoryPoints || (newMode === 'seafarers' ? 14 : 10);
         const modeText = (newMode === 'seafarers')
-          ? '🌊 Đã chọn chế độ Thủy thủ / Seafarer (Mục tiêu 12 điểm chiến thắng)'
-          : '⛵ Đã chọn chế độ Catan Cơ bản (Mục tiêu 10 điểm chiến thắng)';
+          ? `🌊 Đã chọn chế độ Thủy thủ / Seafarers (Mục tiêu ${targetVP} điểm chiến thắng)`
+          : `⛵ Đã chọn chế độ Catan Cơ bản (Mục tiêu ${targetVP} điểm chiến thắng)`;
         addLog(modeText, 'event');
       }
     } catch (err) {
@@ -3944,6 +4017,72 @@ async function init() {
       if (state.room) selectGameMode.value = state.room.gameMode || 'basic';
     } finally {
       selectGameMode.disabled = !state.isHost;
+    }
+  });
+
+  // Chọn kịch bản Seafarers: Scenario 1 hoặc Scenario 2 (Chỉ chủ phòng)
+  selectScenario?.addEventListener('change', async () => {
+    if (!state.isHost) return;
+    const newScenario = selectScenario.value; // 'heading_for_new_shores' | 'the_four_islands'
+    sound.playBop();
+    selectScenario.disabled = true;
+    try {
+      const res = await emitAsync('room:set_scenario', { scenario: newScenario });
+      if (!res.success) {
+        sound.playFail();
+        alert(res.error);
+        if (state.room) selectScenario.value = state.room.scenario || 'heading_for_new_shores';
+      } else {
+        sound.playSuccess();
+        const targetVP = res.targetVictoryPoints || (newScenario === 'the_four_islands' ? 13 : 14);
+        let scenarioName = `⛵ Kịch bản 1: Vươn ra biển lớn (${targetVP} điểm)`;
+        if (newScenario === 'the_four_islands') {
+          scenarioName = `🌊 Kịch bản 2: Bốn hòn đảo (${targetVP} điểm)`;
+        } else if (newScenario === 'the_fog_islands') {
+          scenarioName = `🌫️ Kịch bản 3: Đảo sương mù (${targetVP} điểm)`;
+        } else if (newScenario === 'through_the_desert') {
+          scenarioName = `🏜️ Kịch bản 4: Xuyên qua sa mạc (${targetVP} điểm)`;
+        }
+        addLog(`Chủ phòng đã chọn [${scenarioName}]`, 'event');
+      }
+    } catch (err) {
+      sound.playFail();
+      alert(err.message);
+      if (state.room) selectScenario.value = state.room.scenario || 'heading_for_new_shores';
+    } finally {
+      selectScenario.disabled = !state.isHost;
+    }
+  });
+
+  // Chọn Trò Chơi: Catan hoặc Cờ Tỷ Phú (Chỉ chủ phòng)
+  const btnSelectGameCatan = document.getElementById('btnSelectGameCatan');
+  const btnSelectGameMonopoly = document.getElementById('btnSelectGameMonopoly');
+
+  btnSelectGameCatan?.addEventListener('click', async () => {
+    if (!state.isHost) return;
+    sound.playBop();
+    try {
+      const res = await emitAsync('room:set_game_type', { gameType: 'catan' });
+      if (res.success) {
+        sound.playSuccess();
+        addLog('Đã chuyển sang trò chơi Catan Classic & Seafarers', 'event');
+      }
+    } catch (e) {
+      alert(e.message);
+    }
+  });
+
+  btnSelectGameMonopoly?.addEventListener('click', async () => {
+    if (!state.isHost) return;
+    sound.playBop();
+    try {
+      const res = await emitAsync('room:set_game_type', { gameType: 'monopoly' });
+      if (res.success) {
+        sound.playSuccess();
+        addLog('Đã chuyển sang trò chơi Cờ Tỷ Phú (Monopoly Quốc Tế)', 'event');
+      }
+    } catch (e) {
+      alert(e.message);
     }
   });
 
@@ -4211,18 +4350,7 @@ async function init() {
     }
   });
 
-  // 10B2. Nút Di chuyển Tàu & Modal Dòng Sông Vàng (Seafarers)
-  btnMoveShip?.addEventListener('click', () => {
-    if (state.shipMoveState.isMoving) {
-      cancelShipMove();
-    } else {
-      state.shipMoveState.isMoving = true;
-      state.shipMoveState.fromEdgeId = null;
-      btnMoveShip.textContent = '❌ Hủy chuyển tàu';
-      btnMoveShip.classList.add('btn-warning');
-      addLog('⛵ Chế độ chuyển tàu: Bấm vào 1 con tàu ở cuối tuyến mở của bạn trên bàn cờ để chọn di chuyển.', 'info');
-    }
-  });
+  // 10B2. Modal Dòng Sông Vàng (Seafarers)
 
   document.querySelectorAll('#modalGoldClaim .res-counter-row').forEach(row => {
     const res = row.getAttribute('data-res');

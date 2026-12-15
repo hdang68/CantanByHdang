@@ -10,7 +10,17 @@ import {
   create56RandomBoard,
   createSeafarersStandardBoard,
   createSeafarersRandomBoard,
-  isSeafarersBoard
+  createFourIslandsStandardBoard,
+  createFourIslandsRandomBoard,
+  createFogIslandsStandardBoard,
+  createFogIslandsRandomBoard,
+  createThroughTheDesertStandardBoard,
+  createThroughTheDesertRandomBoard,
+  isSeafarersBoard,
+  getIslandDisplayName,
+  getTargetVictoryPoints,
+  SCENARIOS,
+  TERRAINS
 } from './board.js';
 
 import {
@@ -87,9 +97,16 @@ export class CatanEngine {
     this.is56 = is56;
     this.isSeafarers = isSeafarers;
     this.gameMode = isSeafarers ? 'seafarers' : (options.gameMode || 'basic');
-    this.targetVictoryPoints = Number(options.targetVictoryPoints) || (isSeafarers ? 12 : 10);
+    this.scenario = options.scenario || (options.board?.scenario || (isSeafarers ? 'heading_for_new_shores' : null));
+    this.targetVictoryPoints = Number(options.targetVictoryPoints) || getTargetVictoryPoints(this.gameMode, this.scenario);
     this.board = options.board || (isSeafarers
-      ? (options.isRandomBoard ? createSeafarersRandomBoard() : createSeafarersStandardBoard())
+      ? (this.scenario === 'the_four_islands'
+        ? (options.isRandomBoard ? createFourIslandsRandomBoard() : createFourIslandsStandardBoard())
+        : (this.scenario === 'the_fog_islands'
+          ? (options.isRandomBoard ? createFogIslandsRandomBoard() : createFogIslandsStandardBoard())
+          : (this.scenario === 'through_the_desert'
+            ? (options.isRandomBoard ? createThroughTheDesertRandomBoard() : createThroughTheDesertStandardBoard())
+            : (options.isRandomBoard ? createSeafarersRandomBoard() : createSeafarersStandardBoard()))))
       : (is56
         ? (options.isRandomBoard ? create56RandomBoard() : create56StandardBoard())
         : (options.isRandomBoard ? createRandomBoard() : createStandardBoard())));
@@ -128,6 +145,7 @@ export class CatanEngine {
         hasLargestArmy: false,
         publicVictoryPoints: 0,
         totalVictoryPoints: 0,
+        homeIslands: [],
         foreignIslandsSettled: []
       };
     });
@@ -180,6 +198,95 @@ export class CatanEngine {
     });
   }
 
+  checkAndRevealFog(playerId, vertexIds) {
+    if (this.scenario !== 'the_fog_islands' || !this.board?.fogStack) return [];
+
+    const player = this.players[playerId];
+    if (!player) return [];
+
+    const discovered = [];
+    const checkedHexIds = new Set();
+
+    for (const vId of vertexIds) {
+      const vertex = this.board.vertices[vId];
+      if (!vertex) continue;
+
+      for (const hexId of vertex.adjacentHexIds) {
+        if (checkedHexIds.has(hexId)) continue;
+        checkedHexIds.add(hexId);
+
+        const hex = this.board.hexes[hexId];
+        if (hex && hex.isFog && !hex.revealed) {
+          let tile = this.board.fogStack.pop();
+          if (!tile) {
+            tile = { terrain: 'sea', number: null };
+          }
+
+          hex.terrain = tile.terrain;
+          hex.diceNumber = tile.number;
+          hex.number = tile.number;
+          hex.revealed = true;
+          hex.discoveredBy = playerId;
+
+          if (tile.terrain === 'gold_field') {
+            hex.resource = 'choice';
+          } else if (tile.terrain === 'sea') {
+            hex.resource = null;
+          } else {
+            const tDef = Object.values(TERRAINS).find(t => t.id === tile.terrain);
+            hex.resource = tDef?.resource || null;
+          }
+
+          let rewardResource = null;
+          if (tile.terrain !== 'sea') {
+            const resMap = {
+              forest: 'wood',
+              pasture: 'sheep',
+              fields: 'wheat',
+              hills: 'clay',
+              mountains: 'ore'
+            };
+            if (resMap[tile.terrain]) {
+              rewardResource = resMap[tile.terrain];
+              if (this.bank[rewardResource] > 0) {
+                this.bank[rewardResource] -= 1;
+                player.resources[rewardResource] = (player.resources[rewardResource] || 0) + 1;
+              }
+              const terrainName = TERRAINS[tile.terrain.toUpperCase()]?.name || tile.terrain;
+              this.logEvent(`🌫️ ${player.name} đã khám phá ô [${terrainName}] (Số ${tile.number}) trong sương mù và nhận thưởng 1 ${rewardResource}!`, 'success');
+            } else if (tile.terrain === 'gold_field') {
+              rewardResource = 'gold_field';
+              if (!this.pendingGoldClaims) this.pendingGoldClaims = [];
+              this.pendingGoldClaims.push({
+                id: `gold_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                hexId: hex.id,
+                playerId,
+                count: 1
+              });
+              this.logEvent(`🪙 ${player.name} đã khám phá ô [Dòng Sông Vàng] (Số ${tile.number}) trong sương mù và được chọn 1 tài nguyên bất kỳ!`, 'success');
+            }
+          } else {
+            this.logEvent(`🌊 ${player.name} đã khám phá một vùng biển trong sương mù!`, 'info');
+          }
+
+          discovered.push({
+            hexId: hex.id,
+            terrain: hex.terrain,
+            number: hex.diceNumber,
+            rewardResource,
+            playerId
+          });
+        }
+      }
+    }
+
+    if (discovered.length > 0) {
+      this.updateScores();
+    }
+
+    return discovered;
+  }
+
   // ========================================================
   // 1. GIAI ĐOẠN KHỞI TẠO (SETUP PHASE)
   // ========================================================
@@ -203,6 +310,25 @@ export class CatanEngine {
       return { success: false, error: validation.error };
     }
 
+    // Ở Kịch bản 1 và 4: Giai đoạn thiết lập ban đầu bắt buộc phải đặt trên Đảo Chính
+    if (this.isSeafarers && (this.scenario === 'through_the_desert' || this.scenario === 'heading_for_new_shores')) {
+      const touchesMain = this.board.vertices[vertexId]?.adjacentHexIds.some(hId => this.board.hexes[hId]?.islandId === 'main');
+      if (!touchesMain) {
+        return { success: false, error: 'Trong giai đoạn thiết lập ban đầu, bạn bắt buộc phải đặt nhà trên Đảo Chính.' };
+      }
+    }
+
+    // Ở Kịch bản 3 (Đảo sương mù): Giai đoạn thiết lập ban đầu chỉ được đặt trên Đảo Tây Bắc hoặc Đảo Đông Nam
+    if (this.isSeafarers && this.scenario === 'the_fog_islands') {
+      const touchesStartingIsland = this.board.vertices[vertexId]?.adjacentHexIds.some(hId => {
+        const iId = this.board.hexes[hId]?.islandId;
+        return iId === 'island_nw' || iId === 'island_se';
+      });
+      if (!touchesStartingIsland) {
+        return { success: false, error: 'Trong giai đoạn thiết lập ban đầu, bạn chỉ được đặt nhà trên Đảo Tây Bắc hoặc Đảo Đông Nam.' };
+      }
+    }
+
     // Đặt khu định cư
     const vertex = this.board.vertices[vertexId];
     const playerColorHex = (typeof currentP.color === 'string' ? currentP.color : currentP.color?.hex) || '#e74c3c';
@@ -210,14 +336,15 @@ export class CatanEngine {
     currentP.pieces.settlementsRemaining -= 1;
     this.setupLastSettlementVertexId = vertexId;
 
-    // Kiểm tra thưởng Khám phá Đảo mới trong Seafarers
-    const foreignHex = vertex.adjacentHexIds.map(hId => this.board.hexes[hId]).find(h => h && h.islandId && h.islandId !== 'main');
-    if (foreignHex) {
-      const islandId = foreignHex.islandId;
-      if (!currentP.foreignIslandsSettled) currentP.foreignIslandsSettled = [];
-      if (!currentP.foreignIslandsSettled.includes(islandId)) {
-        currentP.foreignIslandsSettled.push(islandId);
-        this.logEvent(`🌟 ${currentP.name} đã định cư hòn đảo mới (${islandId})! Nhận 2 Điểm Chiến Thắng Đặc Biệt!`, 'victory');
+    // Ghi nhận Đảo xuất phát (Home Island) trong Seafarers
+    if (this.isSeafarers) {
+      const touchingLandHex = vertex.adjacentHexIds.map(hId => this.board.hexes[hId]).find(h => h && h.islandId);
+      if (touchingLandHex) {
+        const islandId = touchingLandHex.islandId;
+        if (!currentP.homeIslands) currentP.homeIslands = [];
+        if (!currentP.homeIslands.includes(islandId)) {
+          currentP.homeIslands.push(islandId);
+        }
       }
     }
 
@@ -245,7 +372,8 @@ export class CatanEngine {
 
     this.setupStep = 'ROAD';
     this.updateScores();
-    return { success: true };
+    const discoveredHexes = this.checkAndRevealFog(playerId, [vertexId]);
+    return { success: true, discoveredHexes };
   }
 
   setupBuildRoad(playerId, edgeId) {
@@ -305,7 +433,8 @@ export class CatanEngine {
     }
 
     this.updateScores();
-    return { success: true };
+    const discoveredHexes = this.checkAndRevealFog(playerId, edge.vertexIds);
+    return { success: true, discoveredHexes };
   }
 
   setupBuildShip(playerId, edgeId) {
@@ -365,7 +494,8 @@ export class CatanEngine {
     }
 
     this.updateScores();
-    return { success: true };
+    const discoveredHexes = this.checkAndRevealFog(playerId, edge.vertexIds);
+    return { success: true, discoveredHexes };
   }
 
   // ========================================================
@@ -729,7 +859,8 @@ export class CatanEngine {
 
     this.logEvent(`${currentP.name} đã xây một con đường`, 'info');
     this.updateScores();
-    return { success: true };
+    const discoveredHexes = this.checkAndRevealFog(playerId, edge.vertexIds);
+    return { success: true, discoveredHexes };
   }
 
   buildSettlement(playerId, vertexId) {
@@ -766,20 +897,25 @@ export class CatanEngine {
     vertex.building = { playerId, type: 'settlement', color: playerColorHex };
     currentP.pieces.settlementsRemaining -= 1;
 
-    // Kiểm tra thưởng Khám phá Đảo mới trong Seafarers (+2 VP Đặc biệt)
-    const foreignHex = vertex.adjacentHexIds.map(hId => this.board.hexes[hId]).find(h => h && h.islandId && h.islandId !== 'main');
-    if (foreignHex) {
-      const islandId = foreignHex.islandId;
-      if (!currentP.foreignIslandsSettled) currentP.foreignIslandsSettled = [];
-      if (!currentP.foreignIslandsSettled.includes(islandId)) {
-        currentP.foreignIslandsSettled.push(islandId);
-        this.logEvent(`🌟 ${currentP.name} đã khám phá và định cư hòn đảo mới (${islandId})! Nhận 2 Điểm Chiến Thắng Đặc Biệt!`, 'victory');
+    // Kiểm tra thưởng Khám phá Đảo mới trong Seafarers (+2 VP Đặc biệt - không áp dụng cho Đảo sương mù)
+    if (this.scenario !== 'the_fog_islands') {
+      const homeIslands = (currentP.homeIslands && currentP.homeIslands.length > 0) ? currentP.homeIslands : ['main'];
+      const foreignHex = vertex.adjacentHexIds.map(hId => this.board.hexes[hId]).find(h => h && h.islandId && !homeIslands.includes(h.islandId));
+      if (foreignHex) {
+        const islandId = foreignHex.islandId;
+        if (!currentP.foreignIslandsSettled) currentP.foreignIslandsSettled = [];
+        if (!currentP.foreignIslandsSettled.includes(islandId)) {
+          currentP.foreignIslandsSettled.push(islandId);
+          const islandName = getIslandDisplayName(islandId);
+          this.logEvent(`🌟 ${currentP.name} đã khám phá và định cư hòn đảo mới (${islandName})! Nhận 2 Điểm Chiến Thắng Đặc Biệt!`, 'victory');
+        }
       }
     }
 
     this.logEvent(`${currentP.name} đã xây một Khu định cư (+1 Điểm)`, 'success');
     this.updateScores();
-    return { success: true };
+    const discoveredHexes = this.checkAndRevealFog(playerId, [vertexId]);
+    return { success: true, discoveredHexes };
   }
 
   buildShip(playerId, edgeId, { free = false } = {}) {
@@ -820,7 +956,8 @@ export class CatanEngine {
 
     this.logEvent(`${currentP.name} đã đóng một chiếc tàu`, 'info');
     this.updateScores();
-    return { success: true };
+    const discoveredHexes = this.checkAndRevealFog(playerId, edge.vertexIds);
+    return { success: true, discoveredHexes };
   }
 
   moveShip(playerId, fromEdgeId, toEdgeId) {
@@ -849,7 +986,8 @@ export class CatanEngine {
 
     this.logEvent(`${currentP.name} đã di chuyển một chiếc tàu`, 'info');
     this.updateScores();
-    return { success: true };
+    const discoveredHexes = this.checkAndRevealFog(playerId, toEdge.vertexIds);
+    return { success: true, discoveredHexes };
   }
 
   buildCity(playerId, vertexId) {
@@ -1074,8 +1212,8 @@ export class CatanEngine {
       const { publicPoints, totalPoints } = calculateVictoryPoints(player, this.board);
       player.totalVictoryPoints = totalPoints;
 
-      // Kiểm tra điều kiện thắng (10 điểm ở Cơ bản hoặc 12 điểm ở Seafarers trên lượt của mình)
-      const targetVp = this.targetVictoryPoints || (this.gameMode === 'seafarers' ? 12 : 10);
+      // Kiểm tra điều kiện thắng (10 điểm ở Cơ bản, 14 điểm ở Kịch bản 1, 13 điểm ở Kịch bản 2 trên lượt của mình)
+      const targetVp = this.targetVictoryPoints || getTargetVictoryPoints(this.gameMode, this.scenario);
       const isCurrentPlayer = (player.id === this.turnOrder[this.currentTurnIndex]);
       if (totalPoints >= targetVp && isCurrentPlayer && this.phase !== GAME_PHASES.SETUP_ROUND_1 && this.phase !== GAME_PHASES.SETUP_ROUND_2) {
         this.phase = GAME_PHASES.GAME_OVER;
@@ -1171,6 +1309,7 @@ export class CatanEngine {
           hasLargestArmy: p.hasLargestArmy,
           publicVictoryPoints: p.publicVictoryPoints,
           totalVictoryPoints: p.totalVictoryPoints,
+          homeIslands: [...(p.homeIslands || [])],
           foreignIslandsSettled: [...(p.foreignIslandsSettled || [])],
           foreignIslandsCount: (p.foreignIslandsSettled || []).length
         };
@@ -1188,6 +1327,7 @@ export class CatanEngine {
           longestRoadLength: p.longestRoadLength,
           hasLargestArmy: p.hasLargestArmy,
           publicVictoryPoints: p.publicVictoryPoints,
+          homeIslands: [...(p.homeIslands || [])],
           foreignIslandsSettled: [...(p.foreignIslandsSettled || [])],
           foreignIslandsCount: (p.foreignIslandsSettled || []).length
         };
@@ -1197,6 +1337,7 @@ export class CatanEngine {
     return {
       phase: this.phase,
       gameMode: this.gameMode,
+      scenario: this.scenario,
       isSeafarers: this.isSeafarers,
       targetVictoryPoints: this.targetVictoryPoints,
       turnNumber: this.turnNumber,

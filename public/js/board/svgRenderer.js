@@ -13,7 +13,7 @@ import {
   PORT_THEMES,
   toSvgCoords,
   getHexPolygonPoints
-} from './coordinates.js';
+} from './coordinates.js?v=20261018f';
 
 const NUMBER_PIPS = {
   2: 1, 3: 2, 4: 3, 5: 4, 6: 5,
@@ -54,6 +54,7 @@ export class SvgBoardRenderer {
     this.isRobberGlowing = false;
     this.isRobberInteractive = false;
     this.isHighlightingRobberTargets = false;
+    this.playerContext = { playerId: null, isMyTurn: false, phase: null, shipMovedThisTurn: false };
 
     // Chụp lại trạng thái bàn cờ ban đầu để phát hiện công trình mới
     this.lastBoardSnapshot = {
@@ -95,11 +96,11 @@ export class SvgBoardRenderer {
     // 1. Lớp biển (Ocean background)
     this.renderOceanBackground();
 
-    // 2. Lớp Cảng (Ports & Piers)
-    this.renderPorts();
-
-    // 3. Lớp 19 Lục giác (Hex tiles)
+    // 2. Lớp Lục giác (Hex tiles)
     this.renderHexes();
+
+    // 3. Lớp Cảng (Ports & Piers - vẽ trên Hex để không bị che khuất)
+    this.renderPorts();
 
     // 4. Lớp Thẻ số (Number Tokens)
     this.renderNumberTokens();
@@ -128,12 +129,9 @@ export class SvgBoardRenderer {
   renderSvgDefs() {
     const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
     defs.innerHTML = `
-      <!-- Bóng đổ cho Hex và Thẻ số -->
-      <filter id="shadowHex" x="-10%" y="-10%" width="130%" height="130%">
-        <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#000000" flood-opacity="0.35"/>
-      </filter>
+      <!-- Bóng đổ nhẹ cho Thẻ số -->
       <filter id="shadowToken" x="-20%" y="-20%" width="140%" height="140%">
-        <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000000" flood-opacity="0.4"/>
+        <feDropShadow dx="0" dy="1.5" stdDeviation="1.5" flood-color="#000000" flood-opacity="0.35"/>
       </filter>
       <!-- Màu nước biển -->
       <radialGradient id="oceanGrad" cx="50%" cy="50%" r="50%">
@@ -147,65 +145,578 @@ export class SvgBoardRenderer {
         <stop offset="100%" stop-color="#1a5276" stop-opacity="1"/>
       </radialGradient>
 
+      <!-- Bóng đổ bàn cờ xuống mặt bàn gỗ (siêu nhẹ, tối ưu GPU) -->
+      <filter id="shadowBoard" x="-10%" y="-10%" width="120%" height="120%">
+        <feDropShadow dx="0" dy="8" stdDeviation="6" flood-color="#000000" flood-opacity="0.5"/>
+      </filter>
+
+      <!-- Viền khung gỗ đại dương (Catan Ocean Sea Frame) -->
+      <linearGradient id="boardWoodFrame" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#4a2c1d"/>
+        <stop offset="35%" stop-color="#6a432d"/>
+        <stop offset="70%" stop-color="#3d2215"/>
+        <stop offset="100%" stop-color="#24140b"/>
+      </linearGradient>
+
+      <!-- Chỉ vàng kim loại trang trí khung -->
+      <linearGradient id="boardGoldInlay" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#fef08a"/>
+        <stop offset="50%" stop-color="#d4af37"/>
+        <stop offset="100%" stop-color="#8c6206"/>
+      </linearGradient>
+
       <!-- Pattern cho Ảnh nền Biển (Ocean) -->
-      <pattern id="pattern-ocean" patternUnits="userSpaceOnUse" width="850" height="750" x="0" y="0">
-        <image href="/assets/ocean/ocean_background.png" width="850" height="750" preserveAspectRatio="xMidYMid slice" onerror="this.setAttribute('href', '/assets/ocean/ocean_background.svg')" />
+      <pattern id="pattern-ocean" patternUnits="userSpaceOnUse" width="${this.config.BOARD_WIDTH}" height="${this.config.BOARD_HEIGHT}" x="0" y="0">
+        <rect width="${this.config.BOARD_WIDTH}" height="${this.config.BOARD_HEIGHT}" fill="url(#oceanGrad)" />
+        <image href="/assets/ocean/ocean_background.svg" width="${this.config.BOARD_WIDTH}" height="${this.config.BOARD_HEIGHT}" preserveAspectRatio="xMidYMid slice" />
       </pattern>
 
-      <!-- Pattern cho các loại địa hình (Terrains) -->
-      <pattern id="pattern-terrain-forest" patternContentUnits="objectBoundingBox" width="1" height="1">
-        <image href="/assets/terrains/forest.png" width="1" height="1" preserveAspectRatio="xMidYMid slice" onerror="this.setAttribute('href', '/assets/terrains/forest.svg')" />
+      <!-- Pattern Vector cho Rừng (Forest) -->
+      <pattern id="pattern-terrain-forest" patternUnits="objectBoundingBox" width="1" height="1" viewBox="0 0 300 300" preserveAspectRatio="xMidYMid slice">
+        <radialGradient id="pat_forestBg" cx="50%" cy="50%" r="60%">
+          <stop offset="0%" stop-color="#2d6a4f"/>
+          <stop offset="70%" stop-color="#1b4332"/>
+          <stop offset="100%" stop-color="#081c15"/>
+        </radialGradient>
+        <linearGradient id="pat_treeGrad1" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#52b788"/>
+          <stop offset="100%" stop-color="#2d6a4f"/>
+        </linearGradient>
+        <linearGradient id="pat_treeGrad2" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#74c69d"/>
+          <stop offset="100%" stop-color="#40916c"/>
+        </linearGradient>
+        <rect width="300" height="300" fill="url(#pat_forestBg)"/>
+        <circle cx="60" cy="80" r="45" fill="#2d6a4f" opacity="0.3"/>
+        <circle cx="230" cy="70" r="40" fill="#2d6a4f" opacity="0.3"/>
+        <circle cx="150" cy="220" r="50" fill="#1b4332" opacity="0.5"/>
+        <rect x="144" y="170" width="12" height="30" fill="#582f0e" rx="2"/>
+        <rect x="94" y="200" width="10" height="25" fill="#582f0e" rx="2"/>
+        <rect x="196" y="195" width="10" height="25" fill="#582f0e" rx="2"/>
+        <g transform="translate(10, 30)">
+          <polygon points="90,130 65,175 115,175" fill="url(#pat_treeGrad1)"/>
+          <polygon points="90,105 70,145 110,145" fill="url(#pat_treeGrad2)"/>
+          <polygon points="90,80 75,115 105,115" fill="#95d5b2"/>
+        </g>
+        <g transform="translate(110, 25)">
+          <polygon points="90,130 65,175 115,175" fill="url(#pat_treeGrad1)"/>
+          <polygon points="90,105 70,145 110,145" fill="url(#pat_treeGrad2)"/>
+          <polygon points="90,80 75,115 105,115" fill="#95d5b2"/>
+        </g>
+        <g transform="translate(60, -5)">
+          <polygon points="90,115 55,170 125,170" fill="url(#pat_treeGrad1)"/>
+          <polygon points="90,85 62,135 118,135" fill="url(#pat_treeGrad2)"/>
+          <polygon points="90,55 70,100 110,100" fill="#b7e4c7"/>
+        </g>
+        <circle cx="130" cy="210" r="4" fill="#95d5b2" opacity="0.6"/>
+        <circle cx="170" cy="215" r="3" fill="#95d5b2" opacity="0.6"/>
+        <path d="M 80 230 Q 150 250 220 230" stroke="#40916c" stroke-width="2" fill="none" opacity="0.4"/>
       </pattern>
-      <pattern id="pattern-terrain-hills" patternContentUnits="objectBoundingBox" width="1" height="1">
-        <image href="/assets/terrains/hills.png" width="1" height="1" preserveAspectRatio="xMidYMid slice" onerror="this.setAttribute('href', '/assets/terrains/hills.svg')" />
+
+      <!-- Pattern Vector cho Đồi (Hills) -->
+      <pattern id="pattern-terrain-hills" patternUnits="objectBoundingBox" width="1" height="1" viewBox="0 0 300 300" preserveAspectRatio="xMidYMid slice">
+        <radialGradient id="pat_hillsBg" cx="50%" cy="50%" r="65%">
+          <stop offset="0%" stop-color="#b7410e"/>
+          <stop offset="65%" stop-color="#802a00"/>
+          <stop offset="100%" stop-color="#4a1500"/>
+        </radialGradient>
+        <linearGradient id="pat_hillGrad1" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#d95d1e"/>
+          <stop offset="100%" stop-color="#933306"/>
+        </linearGradient>
+        <linearGradient id="pat_hillGrad2" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#e07a3f"/>
+          <stop offset="100%" stop-color="#a33d09"/>
+        </linearGradient>
+        <rect width="300" height="300" fill="url(#pat_hillsBg)"/>
+        <path d="M -20 180 Q 70 80 160 130 Q 230 70 320 160 L 320 300 L -20 300 Z" fill="#6d2300" opacity="0.6"/>
+        <path d="M -30 220 Q 80 110 190 170 Q 250 140 330 210 L 330 300 L -30 300 Z" fill="url(#pat_hillGrad1)"/>
+        <path d="M 20 270 Q 120 140 240 230 Q 280 200 320 260 L 320 300 L 20 300 Z" fill="url(#pat_hillGrad2)"/>
+        <g opacity="0.45" fill="#ffd1b3">
+          <rect x="90" y="190" width="22" height="10" rx="2"/>
+          <rect x="116" y="190" width="22" height="10" rx="2"/>
+          <rect x="103" y="204" width="22" height="10" rx="2"/>
+          <rect x="160" y="225" width="26" height="11" rx="2"/>
+          <rect x="190" y="225" width="26" height="11" rx="2"/>
+          <rect x="175" y="240" width="26" height="11" rx="2"/>
+        </g>
+        <path d="M 60 145 Q 120 130 180 165" stroke="#ffaa75" stroke-width="2.5" fill="none" opacity="0.5"/>
+        <path d="M 120 175 Q 160 170 210 205" stroke="#ffaa75" stroke-width="2" fill="none" opacity="0.5"/>
       </pattern>
-      <pattern id="pattern-terrain-pasture" patternContentUnits="objectBoundingBox" width="1" height="1">
-        <image href="/assets/terrains/pasture.png" width="1" height="1" preserveAspectRatio="xMidYMid slice" onerror="this.setAttribute('href', '/assets/terrains/pasture.svg')" />
+
+      <!-- Pattern Vector cho Đồng cỏ (Pasture) -->
+      <pattern id="pattern-terrain-pasture" patternUnits="objectBoundingBox" width="1" height="1" viewBox="0 0 300 300" preserveAspectRatio="xMidYMid slice">
+        <radialGradient id="pat_pastureBg" cx="50%" cy="40%" r="65%">
+          <stop offset="0%" stop-color="#95d5b2"/>
+          <stop offset="50%" stop-color="#52b788"/>
+          <stop offset="100%" stop-color="#2d6a4f"/>
+        </radialGradient>
+        <linearGradient id="pat_grassGrad1" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#74c69d"/>
+          <stop offset="100%" stop-color="#40916c"/>
+        </linearGradient>
+        <linearGradient id="pat_grassGrad2" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#85d9a9"/>
+          <stop offset="100%" stop-color="#52b788"/>
+        </linearGradient>
+        <rect width="300" height="300" fill="url(#pat_pastureBg)"/>
+        <path d="M -20 160 Q 60 90 170 140 Q 240 100 330 150 L 330 300 L -20 300 Z" fill="url(#pat_grassGrad1)"/>
+        <path d="M -30 210 Q 90 140 200 190 Q 260 170 330 220 L 330 300 L -30 300 Z" fill="url(#pat_grassGrad2)"/>
+        <g transform="translate(130, 160)">
+          <ellipse cx="20" cy="15" rx="14" ry="10" fill="#ffffff" filter="drop-shadow(0 2px 2px rgba(0,0,0,0.2))"/>
+          <circle cx="10" cy="14" r="7" fill="#ffffff"/>
+          <circle cx="28" cy="13" r="6" fill="#ffffff"/>
+          <circle cx="20" cy="7" r="7" fill="#ffffff"/>
+          <ellipse cx="6" cy="11" rx="5" ry="4" fill="#2d3748"/>
+          <line x1="12" y1="22" x2="12" y2="30" stroke="#2d3748" stroke-width="2.5" stroke-linecap="round"/>
+          <line x1="25" y1="22" x2="25" y2="30" stroke="#2d3748" stroke-width="2.5" stroke-linecap="round"/>
+        </g>
+        <g transform="translate(60, 125) scale(0.65)">
+          <ellipse cx="20" cy="15" rx="14" ry="10" fill="#ffffff"/>
+          <circle cx="10" cy="14" r="7" fill="#ffffff"/>
+          <circle cx="20" cy="7" r="7" fill="#ffffff"/>
+          <ellipse cx="6" cy="11" rx="5" ry="4" fill="#2d3748"/>
+          <line x1="12" y1="22" x2="12" y2="28" stroke="#2d3748" stroke-width="2.5"/>
+          <line x1="25" y1="22" x2="25" y2="28" stroke="#2d3748" stroke-width="2.5"/>
+        </g>
+        <g transform="translate(200, 210) scale(0.85)">
+          <ellipse cx="20" cy="15" rx="14" ry="10" fill="#ffffff"/>
+          <circle cx="10" cy="14" r="7" fill="#ffffff"/>
+          <circle cx="26" cy="14" r="6" fill="#ffffff"/>
+          <ellipse cx="32" cy="12" rx="5" ry="4" fill="#2d3748"/>
+          <line x1="14" y1="22" x2="14" y2="30" stroke="#2d3748" stroke-width="2.5"/>
+          <line x1="24" y1="22" x2="24" y2="30" stroke="#2d3748" stroke-width="2.5"/>
+        </g>
       </pattern>
-      <pattern id="pattern-terrain-fields" patternContentUnits="objectBoundingBox" width="1" height="1">
-        <image href="/assets/terrains/fields.png" width="1" height="1" preserveAspectRatio="xMidYMid slice" onerror="this.setAttribute('href', '/assets/terrains/fields.svg')" />
+
+      <!-- Pattern Vector cho Đồng bằng (Fields) -->
+      <pattern id="pattern-terrain-fields" patternUnits="objectBoundingBox" width="1" height="1" viewBox="0 0 300 300" preserveAspectRatio="xMidYMid slice">
+        <radialGradient id="pat_fieldsBg" cx="50%" cy="30%" r="70%">
+          <stop offset="0%" stop-color="#fef08a"/>
+          <stop offset="40%" stop-color="#eab308"/>
+          <stop offset="100%" stop-color="#a16207"/>
+        </radialGradient>
+        <linearGradient id="pat_wheatGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#fde047"/>
+          <stop offset="100%" stop-color="#ca8a04"/>
+        </linearGradient>
+        <rect width="300" height="300" fill="url(#pat_fieldsBg)"/>
+        <path d="M 0 120 Q 150 90 300 120" stroke="#ca8a04" stroke-width="8" fill="none" opacity="0.4"/>
+        <path d="M 0 160 Q 150 130 300 160" stroke="#ca8a04" stroke-width="12" fill="none" opacity="0.4"/>
+        <path d="M 0 210 Q 150 180 300 210" stroke="#a16207" stroke-width="16" fill="none" opacity="0.45"/>
+        <path d="M 0 270 Q 150 240 300 270" stroke="#854d0e" stroke-width="20" fill="none" opacity="0.5"/>
+        <g transform="translate(150, 150)">
+          <path d="M 0 60 Q -10 10 -25 -40" stroke="#ca8a04" stroke-width="3" fill="none"/>
+          <path d="M 0 60 Q 0 0 0 -50" stroke="#ca8a04" stroke-width="3.5" fill="none"/>
+          <path d="M 0 60 Q 10 10 25 -40" stroke="#ca8a04" stroke-width="3" fill="none"/>
+          <g transform="translate(0, -50)">
+            <ellipse cx="0" cy="0" rx="6" ry="12" fill="url(#pat_wheatGrad)"/>
+            <ellipse cx="-5" cy="8" rx="5" ry="10" fill="url(#pat_wheatGrad)"/>
+            <ellipse cx="5" cy="8" rx="5" ry="10" fill="url(#pat_wheatGrad)"/>
+            <ellipse cx="-6" cy="18" rx="5" ry="10" fill="url(#pat_wheatGrad)"/>
+            <ellipse cx="6" cy="18" rx="5" ry="10" fill="url(#pat_wheatGrad)"/>
+            <line x1="0" y1="-12" x2="0" y2="-25" stroke="#fef08a" stroke-width="2"/>
+          </g>
+          <g transform="translate(-25, -40) rotate(-22)">
+            <ellipse cx="0" cy="0" rx="5" ry="11" fill="url(#pat_wheatGrad)"/>
+            <ellipse cx="-4" cy="7" rx="4" ry="9" fill="url(#pat_wheatGrad)"/>
+            <ellipse cx="4" cy="7" rx="4" ry="9" fill="url(#pat_wheatGrad)"/>
+            <ellipse cx="-5" cy="16" rx="4" ry="9" fill="url(#pat_wheatGrad)"/>
+            <ellipse cx="5" cy="16" rx="4" ry="9" fill="url(#pat_wheatGrad)"/>
+            <line x1="0" y1="-11" x2="-4" y2="-22" stroke="#fef08a" stroke-width="1.8"/>
+          </g>
+          <g transform="translate(25, -40) rotate(22)">
+            <ellipse cx="0" cy="0" rx="5" ry="11" fill="url(#pat_wheatGrad)"/>
+            <ellipse cx="-4" cy="7" rx="4" ry="9" fill="url(#pat_wheatGrad)"/>
+            <ellipse cx="4" cy="7" rx="4" ry="9" fill="url(#pat_wheatGrad)"/>
+            <ellipse cx="-5" cy="16" rx="4" ry="9" fill="url(#pat_wheatGrad)"/>
+            <ellipse cx="5" cy="16" rx="4" ry="9" fill="url(#pat_wheatGrad)"/>
+            <line x1="0" y1="-11" x2="4" y2="-22" stroke="#fef08a" stroke-width="1.8"/>
+          </g>
+        </g>
       </pattern>
-      <pattern id="pattern-terrain-mountains" patternContentUnits="objectBoundingBox" width="1" height="1">
-        <image href="/assets/terrains/mountains.png" width="1" height="1" preserveAspectRatio="xMidYMid slice" onerror="this.setAttribute('href', '/assets/terrains/mountains.svg')" />
+
+      <!-- Pattern Vector cho Núi (Mountains) -->
+      <pattern id="pattern-terrain-mountains" patternUnits="objectBoundingBox" width="1" height="1" viewBox="0 0 300 300" preserveAspectRatio="xMidYMid slice">
+        <radialGradient id="pat_mountainBg" cx="50%" cy="40%" r="65%">
+          <stop offset="0%" stop-color="#64748b"/>
+          <stop offset="60%" stop-color="#334155"/>
+          <stop offset="100%" stop-color="#0f172a"/>
+        </radialGradient>
+        <linearGradient id="pat_rockGrad1" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#94a3b8"/>
+          <stop offset="100%" stop-color="#475569"/>
+        </linearGradient>
+        <linearGradient id="pat_rockGrad2" x1="100%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#475569"/>
+          <stop offset="100%" stop-color="#1e293b"/>
+        </linearGradient>
+        <rect width="300" height="300" fill="url(#pat_mountainBg)"/>
+        <g transform="translate(0, 20)">
+          <polygon points="75,90 20,230 75,230" fill="url(#pat_rockGrad1)"/>
+          <polygon points="75,90 75,230 135,230" fill="url(#pat_rockGrad2)"/>
+          <polygon points="75,90 50,140 75,130 95,145" fill="#f8fafc"/>
+        </g>
+        <g transform="translate(100, 30)">
+          <polygon points="120,80 60,225 120,225" fill="url(#pat_rockGrad1)"/>
+          <polygon points="120,80 120,225 180,225" fill="url(#pat_rockGrad2)"/>
+          <polygon points="120,80 95,135 120,125 145,140" fill="#f8fafc"/>
+        </g>
+        <g transform="translate(30, -10)">
+          <polygon points="120,55 45,230 120,230" fill="url(#pat_rockGrad1)"/>
+          <polygon points="120,55 120,230 195,230" fill="url(#pat_rockGrad2)"/>
+          <polygon points="120,55 85,120 120,105 155,125" fill="#ffffff" filter="drop-shadow(0 2px 2px rgba(0,0,0,0.3))"/>
+        </g>
+        <g fill="#38bdf8" opacity="0.8">
+          <polygon points="110,170 114,166 118,170 114,174"/>
+          <polygon points="135,185 138,181 141,185 138,189"/>
+          <polygon points="75,195 78,192 81,195 78,198"/>
+          <polygon points="175,190 178,187 181,190 178,193"/>
+        </g>
       </pattern>
-      <pattern id="pattern-terrain-desert" patternContentUnits="objectBoundingBox" width="1" height="1">
-        <image href="/assets/terrains/desert.png" width="1" height="1" preserveAspectRatio="xMidYMid slice" onerror="this.setAttribute('href', '/assets/terrains/desert.svg')" />
+
+      <!-- Pattern Vector cho Sa mạc (Desert) -->
+      <pattern id="pattern-terrain-desert" patternUnits="objectBoundingBox" width="1" height="1" viewBox="0 0 300 300" preserveAspectRatio="xMidYMid slice">
+        <radialGradient id="pat_desertBg" cx="50%" cy="30%" r="70%">
+          <stop offset="0%" stop-color="#fed7aa"/>
+          <stop offset="40%" stop-color="#fba156"/>
+          <stop offset="100%" stop-color="#b45309"/>
+        </radialGradient>
+        <linearGradient id="pat_duneGrad1" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#fdba74"/>
+          <stop offset="100%" stop-color="#c2410c"/>
+        </linearGradient>
+        <linearGradient id="pat_duneGrad2" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#fed7aa"/>
+          <stop offset="100%" stop-color="#ea580c"/>
+        </linearGradient>
+        <rect width="300" height="300" fill="url(#pat_desertBg)"/>
+        <circle cx="150" cy="70" r="28" fill="#ffedd5" opacity="0.6"/>
+        <path d="M -20 160 Q 80 110 180 150 Q 250 110 330 160 L 330 300 L -20 300 Z" fill="#9a3412" opacity="0.5"/>
+        <path d="M -30 200 Q 70 140 180 180 Q 240 150 330 195 L 330 300 L -30 300 Z" fill="url(#pat_duneGrad1)"/>
+        <path d="M 0 240 Q 110 170 220 220 Q 260 200 320 240 L 320 300 L 0 300 Z" fill="url(#pat_duneGrad2)"/>
+        <path d="M 40 215 Q 80 205 120 215" stroke="#9a3412" stroke-width="1.8" fill="none" opacity="0.4"/>
+        <path d="M 70 230 Q 120 220 170 230" stroke="#9a3412" stroke-width="2" fill="none" opacity="0.4"/>
+        <path d="M 160 250 Q 210 240 260 250" stroke="#7c2d12" stroke-width="2" fill="none" opacity="0.4"/>
+        <g transform="translate(190, 155) scale(0.75)" fill="#431407">
+          <rect x="18" y="0" width="8" height="42" rx="4"/>
+          <path d="M 8 16 L 18 16 L 18 22 L 10 22 Q 6 22 6 16 L 6 8 L 12 8 L 12 16 Z"/>
+          <path d="M 24 22 L 34 22 L 34 14 L 28 14 L 28 8 L 36 8 L 36 14 Q 36 26 28 26 L 24 26 Z"/>
+        </g>
       </pattern>
-      <pattern id="pattern-terrain-gold_field" patternContentUnits="objectBoundingBox" width="1" height="1">
-        <image href="/assets/terrains/gold_field.png" width="1" height="1" preserveAspectRatio="xMidYMid slice" onerror="this.setAttribute('href', '/assets/terrains/gold_field.svg')" />
+
+      <!-- Pattern Vector cho Dòng Sông Vàng (Gold Field) -->
+      <pattern id="pattern-terrain-gold_field" patternUnits="objectBoundingBox" width="1" height="1" viewBox="0 0 300 300" preserveAspectRatio="xMidYMid slice">
+        <radialGradient id="pat_goldBg" cx="50%" cy="35%" r="70%">
+          <stop offset="0%" stop-color="#fef08a"/>
+          <stop offset="35%" stop-color="#f59e0b"/>
+          <stop offset="75%" stop-color="#b45309"/>
+          <stop offset="100%" stop-color="#78350f"/>
+        </radialGradient>
+        <linearGradient id="pat_riverGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#38bdf8"/>
+          <stop offset="50%" stop-color="#0284c7"/>
+          <stop offset="100%" stop-color="#0369a1"/>
+        </linearGradient>
+        <linearGradient id="pat_goldShineGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#fffbeb"/>
+          <stop offset="40%" stop-color="#fef08a"/>
+          <stop offset="75%" stop-color="#facc15"/>
+          <stop offset="100%" stop-color="#ca8a04"/>
+        </linearGradient>
+        <linearGradient id="pat_canyonGrad1" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#d97706"/>
+          <stop offset="100%" stop-color="#92400e"/>
+        </linearGradient>
+        <linearGradient id="pat_canyonGrad2" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#f59e0b"/>
+          <stop offset="100%" stop-color="#b45309"/>
+        </linearGradient>
+        <rect width="300" height="300" fill="url(#pat_goldBg)"/>
+        <path d="M -20 130 Q 70 80 160 110 Q 230 75 320 120 L 320 300 L -20 300 Z" fill="#92400e" opacity="0.65"/>
+        <path d="M -30 170 Q 60 120 150 150 Q 240 110 330 160 L 330 300 L -30 300 Z" fill="url(#pat_canyonGrad1)"/>
+        <path d="M -20 220 Q 90 160 210 200 Q 270 170 320 210 L 320 300 L -20 300 Z" fill="url(#pat_canyonGrad2)"/>
+        <path d="M 120 60 Q 155 105 130 145 T 180 210 Q 205 240 190 300 L 125 300 Q 140 245 120 215 T 75 150 Q 100 100 90 60 Z" fill="url(#pat_riverGrad)"/>
+        <path d="M 108 75 Q 135 110 118 140 T 160 205 Q 180 235 168 285" stroke="#bae6fd" stroke-width="2.5" fill="none" opacity="0.7" stroke-linecap="round"/>
+        <path d="M 100 110 Q 120 135 105 160 T 145 225" stroke="#e0f2fe" stroke-width="2" fill="none" opacity="0.8" stroke-linecap="round"/>
+        <path d="M 135 240 Q 155 260 148 295" stroke="#38bdf8" stroke-width="3" fill="none" opacity="0.5"/>
+        <path d="M 40 190 Q 75 180 100 195" stroke="#fef08a" stroke-width="3" fill="none" opacity="0.75"/>
+        <path d="M 200 175 Q 235 165 270 180" stroke="#fef08a" stroke-width="3.5" fill="none" opacity="0.75"/>
+        <path d="M 215 220 Q 250 210 280 230" stroke="#fde047" stroke-width="2.5" fill="none" opacity="0.7"/>
+        <ellipse cx="68" cy="182" rx="10" ry="7" fill="url(#pat_goldShineGrad)"/>
+        <ellipse cx="80" cy="190" rx="7" ry="5" fill="url(#pat_goldShineGrad)"/>
+        <ellipse cx="60" cy="192" rx="6" ry="4" fill="url(#pat_goldShineGrad)"/>
+        <ellipse cx="148" cy="175" rx="8" ry="6" fill="url(#pat_goldShineGrad)"/>
+        <ellipse cx="158" cy="182" rx="6" ry="4.5" fill="url(#pat_goldShineGrad)"/>
+        <ellipse cx="138" cy="185" rx="5" ry="3.5" fill="url(#pat_goldShineGrad)"/>
+        <ellipse cx="230" cy="235" rx="13" ry="9" fill="url(#pat_goldShineGrad)"/>
+        <ellipse cx="245" cy="245" rx="9" ry="6" fill="url(#pat_goldShineGrad)"/>
+        <ellipse cx="215" cy="246" rx="8" ry="5.5" fill="url(#pat_goldShineGrad)"/>
+        <g transform="translate(45, 235)">
+          <ellipse cx="25" cy="16" rx="22" ry="11" fill="#475569"/>
+          <ellipse cx="25" cy="14" rx="19" ry="9" fill="#1e293b"/>
+          <ellipse cx="25" cy="15" rx="10" ry="4" fill="url(#pat_goldShineGrad)"/>
+          <circle cx="22" cy="15" r="2.5" fill="#ffffff"/>
+        </g>
+        <g transform="translate(230, 230)">
+          <polygon points="0,-12 3,-3 12,0 3,3 0,12 -3,3 -12,0 -3,-3" fill="#ffffff"/>
+          <circle cx="0" cy="0" r="2.5" fill="#fef08a"/>
+        </g>
+        <g transform="translate(148, 172) scale(0.75)">
+          <polygon points="0,-12 3,-3 12,0 3,3 0,12 -3,3 -12,0 -3,-3" fill="#ffffff"/>
+          <circle cx="0" cy="0" r="2.5" fill="#fef08a"/>
+        </g>
+        <g transform="translate(68, 180) scale(0.65)">
+          <polygon points="0,-12 3,-3 12,0 3,3 0,12 -3,3 -12,0 -3,-3" fill="#ffffff"/>
+        </g>
       </pattern>
-      <pattern id="pattern-terrain-sea" patternContentUnits="objectBoundingBox" width="1" height="1">
-        <image href="/assets/ocean/ocean_background.png" width="1" height="1" preserveAspectRatio="xMidYMid slice" onerror="this.setAttribute('href', '/assets/ocean/ocean_background.svg')" />
+
+      <!-- Pattern Vector cho Biển (Sea) -->
+      <pattern id="pattern-terrain-sea" patternUnits="objectBoundingBox" width="1" height="1" viewBox="0 0 300 300" preserveAspectRatio="xMidYMid slice">
+        <radialGradient id="pat_seaBg" cx="50%" cy="50%" r="65%">
+          <stop offset="0%" stop-color="#1b4965"/>
+          <stop offset="70%" stop-color="#12354c"/>
+          <stop offset="100%" stop-color="#0a2233"/>
+        </radialGradient>
+        <rect width="300" height="300" fill="url(#pat_seaBg)"/>
+        <path d="M 30 70 Q 75 55 120 70 T 210 70 T 280 70" stroke="rgba(255,255,255,0.08)" stroke-width="2" fill="none"/>
+        <path d="M 10 150 Q 60 135 110 150 T 210 150 T 290 150" stroke="rgba(255,255,255,0.08)" stroke-width="2.5" fill="none"/>
+        <path d="M 40 230 Q 85 215 130 230 T 220 230 T 270 230" stroke="rgba(255,255,255,0.08)" stroke-width="2" fill="none"/>
       </pattern>
     `;
     this.svg.appendChild(defs);
   }
 
   /**
-   * Vẽ nền biển bao quanh đảo
+   * Vẽ nền biển bao quanh đảo đúng chuẩn bàn Catan trên mặt bàn gỗ
    */
   renderOceanBackground() {
     const oceanGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     oceanGroup.setAttribute('class', 'board-ocean');
 
-    // Nước biển sử dụng ảnh pattern-ocean với fallback gradient
-    const oceanCircle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    oceanCircle.setAttribute('cx', this.config.CENTER_X);
-    oceanCircle.setAttribute('cy', this.config.CENTER_Y);
-    oceanCircle.setAttribute('r', this.config.HEX_RADIUS * (this.isSeafarers ? 11.5 : (this.is56 ? 6.8 : 5.2)));
-    oceanCircle.setAttribute('fill', 'url(#pattern-ocean)');
-    oceanGroup.appendChild(oceanCircle);
+    if (this.isSeafarers) {
+      // 1. BẢN ĐỒ SEAFARERS (Khung viền đại dương chữ nhật bo tròn góc chuẩn Catan)
+      const frameX = 55;
+      const frameY = 40;
+      const frameW = 990;
+      const frameH = 800;
+      const frameR = 44;
+
+      // Bóng đổ bàn cờ xuống mặt bàn gỗ
+      const shadowRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      shadowRect.setAttribute('x', frameX);
+      shadowRect.setAttribute('y', frameY);
+      shadowRect.setAttribute('width', frameW);
+      shadowRect.setAttribute('height', frameH);
+      shadowRect.setAttribute('rx', frameR);
+      shadowRect.setAttribute('ry', frameR);
+      shadowRect.setAttribute('fill', '#000000');
+      shadowRect.setAttribute('filter', 'url(#shadowBoard)');
+      shadowRect.setAttribute('opacity', '0.75');
+      oceanGroup.appendChild(shadowRect);
+
+      // Khung viền gỗ bao quanh bàn cờ
+      const woodRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      woodRect.setAttribute('x', frameX);
+      woodRect.setAttribute('y', frameY);
+      woodRect.setAttribute('width', frameW);
+      woodRect.setAttribute('height', frameH);
+      woodRect.setAttribute('rx', frameR);
+      woodRect.setAttribute('ry', frameR);
+      woodRect.setAttribute('fill', 'url(#boardWoodFrame)');
+      woodRect.setAttribute('stroke', '#1a0e08');
+      woodRect.setAttribute('stroke-width', '3');
+      oceanGroup.appendChild(woodRect);
+
+      // Chỉ viền vàng kim loại khảm trang trí
+      const goldTrim = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      goldTrim.setAttribute('x', frameX + 6);
+      goldTrim.setAttribute('y', frameY + 6);
+      goldTrim.setAttribute('width', frameW - 12);
+      goldTrim.setAttribute('height', frameH - 12);
+      goldTrim.setAttribute('rx', frameR - 6);
+      goldTrim.setAttribute('ry', frameR - 6);
+      goldTrim.setAttribute('fill', 'none');
+      goldTrim.setAttribute('stroke', 'url(#boardGoldInlay)');
+      goldTrim.setAttribute('stroke-width', '2');
+      goldTrim.setAttribute('opacity', '0.85');
+      oceanGroup.appendChild(goldTrim);
+
+      // Lớp mặt nước biển đại dương bên trong khung
+      const oceanRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      oceanRect.setAttribute('x', frameX + 12);
+      oceanRect.setAttribute('y', frameY + 12);
+      oceanRect.setAttribute('width', frameW - 24);
+      oceanRect.setAttribute('height', frameH - 24);
+      oceanRect.setAttribute('rx', frameR - 10);
+      oceanRect.setAttribute('ry', frameR - 10);
+      oceanRect.setAttribute('fill', 'url(#pattern-ocean)');
+      oceanRect.setAttribute('stroke', '#0e2f44');
+      oceanRect.setAttribute('stroke-width', '3');
+      oceanGroup.appendChild(oceanRect);
+
+      // Ánh sáng ven bờ khung biển
+      const coastGlow = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      coastGlow.setAttribute('x', frameX + 12);
+      coastGlow.setAttribute('y', frameY + 12);
+      coastGlow.setAttribute('width', frameW - 24);
+      coastGlow.setAttribute('height', frameH - 24);
+      coastGlow.setAttribute('rx', frameR - 10);
+      coastGlow.setAttribute('ry', frameR - 10);
+      coastGlow.setAttribute('fill', 'none');
+      coastGlow.setAttribute('stroke', 'rgba(212, 175, 55, 0.12)');
+      coastGlow.setAttribute('stroke-width', '8');
+      oceanGroup.appendChild(coastGlow);
+
+      // Đinh tán đồng thau 4 góc khung gỗ
+      const rivets = [
+        { cx: frameX + 22, cy: frameY + 22 },
+        { cx: frameX + frameW - 22, cy: frameY + 22 },
+        { cx: frameX + 22, cy: frameY + frameH - 22 },
+        { cx: frameX + frameW - 22, cy: frameY + frameH - 22 }
+      ];
+      rivets.forEach(r => {
+        const rivet = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        rivet.setAttribute('cx', r.cx);
+        rivet.setAttribute('cy', r.cy);
+        rivet.setAttribute('r', '6');
+        rivet.setAttribute('fill', 'url(#boardGoldInlay)');
+        rivet.setAttribute('stroke', '#24140b');
+        rivet.setAttribute('stroke-width', '1.5');
+        oceanGroup.appendChild(rivet);
+      });
+
+    } else if (this.is56) {
+      // 2. BẢN ĐỒ MỞ RỘNG 5-6 NGƯỜI (Khung viền đại dương mở rộng)
+      const frameX = 50;
+      const frameY = 35;
+      const frameW = 840;
+      const frameH = 790;
+      const frameR = 54;
+
+      const shadowRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      shadowRect.setAttribute('x', frameX);
+      shadowRect.setAttribute('y', frameY);
+      shadowRect.setAttribute('width', frameW);
+      shadowRect.setAttribute('height', frameH);
+      shadowRect.setAttribute('rx', frameR);
+      shadowRect.setAttribute('ry', frameR);
+      shadowRect.setAttribute('fill', '#000000');
+      shadowRect.setAttribute('filter', 'url(#shadowBoard)');
+      shadowRect.setAttribute('opacity', '0.75');
+      oceanGroup.appendChild(shadowRect);
+
+      const woodRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      woodRect.setAttribute('x', frameX);
+      woodRect.setAttribute('y', frameY);
+      woodRect.setAttribute('width', frameW);
+      woodRect.setAttribute('height', frameH);
+      woodRect.setAttribute('rx', frameR);
+      woodRect.setAttribute('ry', frameR);
+      woodRect.setAttribute('fill', 'url(#boardWoodFrame)');
+      woodRect.setAttribute('stroke', '#1a0e08');
+      woodRect.setAttribute('stroke-width', '3');
+      oceanGroup.appendChild(woodRect);
+
+      const goldTrim = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      goldTrim.setAttribute('x', frameX + 6);
+      goldTrim.setAttribute('y', frameY + 6);
+      goldTrim.setAttribute('width', frameW - 12);
+      goldTrim.setAttribute('height', frameH - 12);
+      goldTrim.setAttribute('rx', frameR - 6);
+      goldTrim.setAttribute('ry', frameR - 6);
+      goldTrim.setAttribute('fill', 'none');
+      goldTrim.setAttribute('stroke', 'url(#boardGoldInlay)');
+      goldTrim.setAttribute('stroke-width', '2');
+      goldTrim.setAttribute('opacity', '0.85');
+      oceanGroup.appendChild(goldTrim);
+
+      const oceanRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      oceanRect.setAttribute('x', frameX + 12);
+      oceanRect.setAttribute('y', frameY + 12);
+      oceanRect.setAttribute('width', frameW - 24);
+      oceanRect.setAttribute('height', frameH - 24);
+      oceanRect.setAttribute('rx', frameR - 10);
+      oceanRect.setAttribute('ry', frameR - 10);
+      oceanRect.setAttribute('fill', 'url(#pattern-ocean)');
+      oceanRect.setAttribute('stroke', '#0e2f44');
+      oceanRect.setAttribute('stroke-width', '3');
+      oceanGroup.appendChild(oceanRect);
+
+    } else {
+      // 3. BẢN ĐỒ CƠ BẢN 4 NGƯỜI (Khung viền đại dương tròn tiêu chuẩn Catan)
+      const radius = 345;
+
+      const shadowCircle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      shadowCircle.setAttribute('cx', this.config.CENTER_X);
+      shadowCircle.setAttribute('cy', this.config.CENTER_Y);
+      shadowCircle.setAttribute('r', radius);
+      shadowCircle.setAttribute('fill', '#000000');
+      shadowCircle.setAttribute('filter', 'url(#shadowBoard)');
+      shadowCircle.setAttribute('opacity', '0.75');
+      oceanGroup.appendChild(shadowCircle);
+
+      const woodCircle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      woodCircle.setAttribute('cx', this.config.CENTER_X);
+      woodCircle.setAttribute('cy', this.config.CENTER_Y);
+      woodCircle.setAttribute('r', radius);
+      woodCircle.setAttribute('fill', 'url(#boardWoodFrame)');
+      woodCircle.setAttribute('stroke', '#1a0e08');
+      woodCircle.setAttribute('stroke-width', '3');
+      oceanGroup.appendChild(woodCircle);
+
+      const goldCircle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      goldCircle.setAttribute('cx', this.config.CENTER_X);
+      goldCircle.setAttribute('cy', this.config.CENTER_Y);
+      goldCircle.setAttribute('r', radius - 6);
+      goldCircle.setAttribute('fill', 'none');
+      goldCircle.setAttribute('stroke', 'url(#boardGoldInlay)');
+      goldCircle.setAttribute('stroke-width', '2');
+      goldCircle.setAttribute('opacity', '0.85');
+      oceanGroup.appendChild(goldCircle);
+
+      const oceanCircle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      oceanCircle.setAttribute('cx', this.config.CENTER_X);
+      oceanCircle.setAttribute('cy', this.config.CENTER_Y);
+      oceanCircle.setAttribute('r', radius - 12);
+      oceanCircle.setAttribute('fill', 'url(#pattern-ocean)');
+      oceanCircle.setAttribute('stroke', '#0e2f44');
+      oceanCircle.setAttribute('stroke-width', '3');
+      oceanGroup.appendChild(oceanCircle);
+    }
 
     // Vành sóng nước trang trí
     const waveRing = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
     waveRing.setAttribute('cx', this.config.CENTER_X);
     waveRing.setAttribute('cy', this.config.CENTER_Y);
-    waveRing.setAttribute('r', this.config.HEX_RADIUS * (this.isSeafarers ? 10.2 : (this.is56 ? 6.0 : 4.6)));
+    waveRing.setAttribute('r', this.config.HEX_RADIUS * (this.isSeafarers ? 7.6 : (this.is56 ? 6.0 : 4.6)));
     waveRing.setAttribute('fill', 'none');
     waveRing.setAttribute('stroke', 'rgba(255, 255, 255, 0.15)');
-    waveRing.setAttribute('stroke-width', '4');
+    waveRing.setAttribute('stroke-width', '3');
     waveRing.setAttribute('stroke-dasharray', '12 8');
     oceanGroup.appendChild(waveRing);
+
+    // La bàn hàng hải trang trí ở góc đại dương
+    const compassGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    const compX = this.isSeafarers ? 960 : (this.is56 ? 790 : 700);
+    const compY = this.isSeafarers ? 120 : (this.is56 ? 125 : 125);
+    compassGroup.setAttribute('transform', `translate(${compX}, ${compY}) scale(0.55)`);
+    compassGroup.setAttribute('opacity', '0.22');
+    compassGroup.setAttribute('pointer-events', 'none');
+    compassGroup.innerHTML = `
+      <circle cx="0" cy="0" r="80" stroke="#ffffff" stroke-width="2" fill="none"/>
+      <circle cx="0" cy="0" r="66" stroke="#ffffff" stroke-width="1" fill="none" stroke-dasharray="4 3"/>
+      <polygon points="0,-80 12,-20 0,0" fill="#ffffff"/>
+      <polygon points="0,-80 -12,-20 0,0" fill="rgba(255,255,255,0.4)"/>
+      <polygon points="0,80 -12,20 0,0" fill="#ffffff"/>
+      <polygon points="0,80 12,20 0,0" fill="rgba(255,255,255,0.4)"/>
+      <polygon points="80,0 20,12 0,0" fill="#ffffff"/>
+      <polygon points="80,0 20,-12 0,0" fill="rgba(255,255,255,0.4)"/>
+      <polygon points="-80,0 -20,-12 0,0" fill="#ffffff"/>
+      <polygon points="-80,0 -20,12 0,0" fill="rgba(255,255,255,0.4)"/>
+      <text x="0" y="-88" text-anchor="middle" font-family="Cinzel, serif" font-size="18" fill="#ffffff" font-weight="bold">N</text>
+    `;
+    oceanGroup.appendChild(compassGroup);
 
     this.svg.appendChild(oceanGroup);
   }
@@ -227,20 +738,45 @@ export class SvgBoardRenderer {
       const midX = (p1.x + p2.x) / 2;
       const midY = (p1.y + p2.y) / 2;
 
-      // Vector hướng ra phía ngoài biển từ tâm đảo chính
-      const islandCenterX = this.isSeafarers ? toSvgCoords(-303.11, -150).x : this.config.CENTER_X;
-      const islandCenterY = this.isSeafarers ? toSvgCoords(-303.11, -150).y : this.config.CENTER_Y;
-      const dx = midX - islandCenterX;
-      const dy = midY - islandCenterY;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      const offset = 40; // Đẩy cảng ra xa đảo 40px
+      // Tìm hex đất kề với cạnh cảng để xác định hướng vuông góc ra biển
+      const edge = this.board.edges[port.edgeId] || Object.values(this.board.edges).find(e => 
+        (e.vertexIds[0] === port.vertexIds[0] && e.vertexIds[1] === port.vertexIds[1]) ||
+        (e.vertexIds[0] === port.vertexIds[1] && e.vertexIds[1] === port.vertexIds[0])
+      );
+      let landHex = null;
+      if (edge && edge.adjacentHexIds) {
+        const adjHexes = edge.adjacentHexIds.map(hId => this.board.hexes[hId]).filter(Boolean);
+        landHex = adjHexes.find(h => h.terrain !== 'sea') || adjHexes[0];
+      }
+      if (!landHex) {
+        const v1Hexes = (v1?.adjacentHexIds || []).map(hId => this.board.hexes[hId]).filter(Boolean);
+        landHex = v1Hexes.find(h => h.terrain !== 'sea') || v1Hexes[0];
+      }
+
+      let dx = 0;
+      let dy = 0;
+      if (landHex && landHex.center) {
+        const landCenter = toSvgCoords(landHex.center.x, landHex.center.y);
+        dx = midX - landCenter.x;
+        dy = midY - landCenter.y;
+      }
+      let dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist === 0) {
+        const fallbackCenterX = this.isSeafarers ? toSvgCoords(-303.11, -150).x : this.config.CENTER_X;
+        const fallbackCenterY = this.isSeafarers ? toSvgCoords(-303.11, -150).y : this.config.CENTER_Y;
+        dx = midX - fallbackCenterX;
+        dy = midY - fallbackCenterY;
+        dist = Math.sqrt(dx * dx + dy * dy) || 1;
+      }
+
+      const offset = this.isSeafarers ? 32 : 38;
       const portX = midX + (dx / dist) * offset;
       const portY = midY + (dy / dist) * offset;
 
       const theme = PORT_THEMES[port.type] || PORT_THEMES.generic;
 
       const portItem = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-      portItem.setAttribute('class', `port-item port-${port.type} panzoom-exclude`);
+      portItem.setAttribute('class', `port-item port-${port.type}`);
       portItem.setAttribute('data-port-id', port.id);
       portItem.setAttribute('data-port-type', port.type);
       portItem.style.cursor = 'pointer';
@@ -271,7 +807,7 @@ export class SvgBoardRenderer {
       const badge = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
       badge.setAttribute('cx', portX);
       badge.setAttribute('cy', portY);
-      badge.setAttribute('r', '18');
+      badge.setAttribute('r', this.isSeafarers ? '16' : '18');
       badge.setAttribute('fill', theme.fill);
       badge.setAttribute('stroke', '#ffffff');
       badge.setAttribute('stroke-width', '2');
@@ -302,7 +838,9 @@ export class SvgBoardRenderer {
       subIcon.textContent = theme.icon;
       portItem.appendChild(subIcon);
 
-      portItem.addEventListener('click', () => {
+      portItem.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (this.hasDragged) return;
         if (this.options.onPortClick) {
           this.options.onPortClick(port);
         }
@@ -335,17 +873,17 @@ export class SvgBoardRenderer {
       const basePolygon = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
       basePolygon.setAttribute('points', points);
       basePolygon.setAttribute('fill', theme.fill);
-      basePolygon.setAttribute('stroke', '#2c3e50');
-      basePolygon.setAttribute('stroke-width', '4');
-      basePolygon.setAttribute('filter', 'url(#shadowHex)');
+      const hexStroke = hex.terrain === 'sea' ? '#1a4e70' : '#2c3e50';
+      basePolygon.setAttribute('stroke', hexStroke);
+      basePolygon.setAttribute('stroke-width', hex.terrain === 'sea' ? '2' : '4');
       hexElem.appendChild(basePolygon);
 
       // 2. Thẻ <polygon> phủ Texture / Ảnh địa hình từ assets
       const texturePolygon = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
       texturePolygon.setAttribute('points', points);
       texturePolygon.setAttribute('fill', `url(#pattern-terrain-${hex.terrain})`);
-      texturePolygon.setAttribute('stroke', '#2c3e50');
-      texturePolygon.setAttribute('stroke-width', '4');
+      texturePolygon.setAttribute('stroke', hexStroke);
+      texturePolygon.setAttribute('stroke-width', hex.terrain === 'sea' ? '2' : '4');
       texturePolygon.style.cursor = 'pointer';
 
       const handleHexClick = (e) => {
@@ -358,16 +896,43 @@ export class SvgBoardRenderer {
 
       hexElem.appendChild(texturePolygon);
 
-      // Icon địa hình trang trí
-      const icon = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-      icon.setAttribute('x', center.x);
-      icon.setAttribute('y', center.y - 22);
-      icon.setAttribute('text-anchor', 'middle');
-      icon.setAttribute('font-size', '16');
-      icon.setAttribute('opacity', '0.7');
-      icon.setAttribute('pointer-events', 'none');
-      icon.textContent = theme.icon;
-      hexElem.appendChild(icon);
+      // Icon hoặc huy hiệu sương mù trang trí
+      if (hex.terrain === 'fog' || (hex.isFog && !hex.revealed)) {
+        const fogBadge = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        fogBadge.setAttribute('class', 'fog-token-badge');
+        fogBadge.setAttribute('pointer-events', 'none');
+
+        const fogCircle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        fogCircle.setAttribute('cx', center.x);
+        fogCircle.setAttribute('cy', center.y);
+        fogCircle.setAttribute('r', '18');
+        fogCircle.setAttribute('fill', '#2c3e50');
+        fogCircle.setAttribute('stroke', '#f39c12');
+        fogCircle.setAttribute('stroke-width', '2');
+        fogBadge.appendChild(fogCircle);
+
+        const qText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        qText.setAttribute('x', center.x);
+        qText.setAttribute('y', center.y + 7);
+        qText.setAttribute('text-anchor', 'middle');
+        qText.setAttribute('font-size', '20');
+        qText.setAttribute('font-weight', 'bold');
+        qText.setAttribute('fill', '#f1c40f');
+        qText.textContent = '?';
+        fogBadge.appendChild(qText);
+
+        hexElem.appendChild(fogBadge);
+      } else if (hex.terrain !== 'sea') {
+        const icon = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        icon.setAttribute('x', center.x);
+        icon.setAttribute('y', center.y - 22);
+        icon.setAttribute('text-anchor', 'middle');
+        icon.setAttribute('font-size', '16');
+        icon.setAttribute('opacity', '0.7');
+        icon.setAttribute('pointer-events', 'none');
+        icon.textContent = theme.icon;
+        hexElem.appendChild(icon);
+      }
 
       hexGroup.appendChild(hexElem);
       this.hexElements.set(hex.id, hexElem);
@@ -455,7 +1020,7 @@ export class SvgBoardRenderer {
   renderRobber() {
     const robberGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     robberGroup.setAttribute('id', 'robberPiece');
-    robberGroup.setAttribute('class', `robber-piece panzoom-exclude ${this.isRobberGlowing ? 'robber-glowing' : ''} ${this.isRobberInteractive ? 'robber-interactive' : ''}`);
+    robberGroup.setAttribute('class', `robber-piece ${this.isRobberGlowing ? 'robber-glowing' : ''} ${this.isRobberInteractive ? 'robber-interactive' : ''}`);
 
     // Tìm hex đang chứa Robber
     const robberHex = Object.values(this.board.hexes).find(h => h.hasRobber);
@@ -565,7 +1130,7 @@ export class SvgBoardRenderer {
 
     const pirateGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     pirateGroup.setAttribute('id', 'piratePiece');
-    pirateGroup.setAttribute('class', `pirate-piece panzoom-exclude ${this.isRobberGlowing ? 'pirate-glowing' : ''} ${this.isRobberInteractive ? 'pirate-interactive' : ''}`);
+    pirateGroup.setAttribute('class', `pirate-piece ${this.isRobberGlowing ? 'pirate-glowing' : ''} ${this.isRobberInteractive ? 'pirate-interactive' : ''}`);
 
     const center = toSvgCoords(pirateHex.center.x, pirateHex.center.y);
 
@@ -764,7 +1329,7 @@ export class SvgBoardRenderer {
       const p2 = toSvgCoords(v2.x, v2.y);
 
       const edgeItem = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-      edgeItem.setAttribute('class', 'edge-slot panzoom-exclude');
+      edgeItem.setAttribute('class', 'edge-slot');
       edgeItem.setAttribute('data-edge-id', edge.id);
 
       // 1. Nhóm hiển thị con đường / con tàu (Road / Ship Visual Container)
@@ -816,14 +1381,29 @@ export class SvgBoardRenderer {
         previewNode.innerHTML = '';
       });
 
+      // Kéo thả trực tiếp con tàu hợp lệ (Direct Drag & Drop Eligible Ship)
+      hitArea.addEventListener('pointerdown', (e) => {
+        const currentEdge = this.board?.edges?.[edge.id];
+        if (!currentEdge?.ship) return;
+        if (!this.isShipEligibleToMove(edge.id, currentEdge.ship)) return;
+
+        e.stopPropagation();
+        e.preventDefault();
+        const elemObj = this.edgeElements.get(edge.id);
+        if (elemObj) {
+          this.startShipDrag(edge.id, currentEdge.ship, elemObj, e);
+        }
+      });
+
       hitArea.addEventListener('click', (e) => {
         e.stopPropagation();
+        if (this.hasDragged) return;
         if (this.options.onEdgeClick) this.options.onEdgeClick(edge.id);
       });
 
       edgeItem.appendChild(hitArea);
       edgesGroup.appendChild(edgeItem);
-      this.edgeElements.set(edge.id, { item: edgeItem, roadNode, previewNode, p1, p2 });
+      this.edgeElements.set(edge.id, { item: edgeItem, roadNode, previewNode, hitArea, p1, p2 });
     });
 
     this.svg.appendChild(edgesGroup);
@@ -877,6 +1457,7 @@ export class SvgBoardRenderer {
         elemObj.roadNode.innerHTML = '';
       }
     }
+    this.refreshDraggableShips();
   }
 
   /**
@@ -963,6 +1544,7 @@ export class SvgBoardRenderer {
       edges: Object.fromEntries(Object.entries(boardData.edges || {}).map(([id, e]) => [id, { road: e.road ? { ...e.road } : null, ship: e.ship ? { ...e.ship } : null }]))
     };
     this.board = boardData;
+    this.refreshDraggableShips();
   }
 
   /**
@@ -976,7 +1558,7 @@ export class SvgBoardRenderer {
       const p = toSvgCoords(vertex.x, vertex.y);
 
       const vertexItem = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-      vertexItem.setAttribute('class', 'vertex-slot panzoom-exclude');
+      vertexItem.setAttribute('class', 'vertex-slot');
       vertexItem.setAttribute('data-vertex-id', vertex.id);
 
       // Điểm hiển thị công trình (Building Node)
@@ -1014,6 +1596,7 @@ export class SvgBoardRenderer {
 
       hitArea.addEventListener('click', (e) => {
         e.stopPropagation();
+        if (this.hasDragged) return;
         if (this.options.onVertexClick) this.options.onVertexClick(vertex.id);
       });
 
@@ -1124,11 +1707,10 @@ export class SvgBoardRenderer {
       maxScale: 2.8,
       step: 0.15,
       cursor: 'grab',
-      excludeClass: 'panzoom-exclude',
       handleStartEvent: () => {}
     });
 
-    // Theo dõi trạng thái kéo bàn để tránh kích hoạt nhầm onHexClick khi vừa drag xong
+    // Theo dõi trạng thái kéo bàn để tránh kích hoạt nhầm onHexClick/onEdgeClick/onVertexClick khi vừa drag xong
     this.hasDragged = false;
     let startPoint = { x: 0, y: 0 };
 
@@ -1138,6 +1720,7 @@ export class SvgBoardRenderer {
         startPoint = { x: orig.clientX || 0, y: orig.clientY || 0 };
       }
       this.hasDragged = false;
+      this.svg.style.willChange = 'transform';
       this.container.style.cursor = 'grabbing';
     });
 
@@ -1145,7 +1728,7 @@ export class SvgBoardRenderer {
       const orig = e.detail?.originalEvent;
       if (orig) {
         const dist = Math.hypot((orig.clientX || 0) - startPoint.x, (orig.clientY || 0) - startPoint.y);
-        if (dist > 10) {
+        if (dist > 5) {
           this.hasDragged = true;
         }
       } else {
@@ -1155,9 +1738,13 @@ export class SvgBoardRenderer {
 
     this.svg.addEventListener('panzoomend', () => {
       this.container.style.cursor = 'grab';
+      // Reset will-change so that vector text and sharp lines remain crisp when stationary
+      requestAnimationFrame(() => {
+        this.svg.style.willChange = 'auto';
+      });
       setTimeout(() => {
         this.hasDragged = false;
-      }, 60);
+      }, 80);
     });
 
     // Lăn chuột phóng to / thu nhỏ mượt mà theo vị trí con trỏ chuột (Focal point)
@@ -1615,6 +2202,395 @@ export class SvgBoardRenderer {
         el.remove();
       } else {
         el.classList.remove('drop-target-active');
+      }
+    });
+  }
+
+  // ========================================================
+  // KÉO THẢ TÀU HỢP LỆ TRỰC TIẾP (SEAFARERS DIRECT SHIP DRAG)
+  // ========================================================
+
+  /**
+   * Cập nhật ngữ cảnh người chơi cục bộ để xác định tàu hợp lệ được phép kéo thả
+   */
+  updatePlayerContext(ctx = {}) {
+    this.playerContext = { ...this.playerContext, ...ctx };
+    this.refreshDraggableShips();
+  }
+
+  /**
+   * Kiểm tra cạnh có tiếp giáp với ít nhất 1 ô biển
+   */
+  isSeaEdge(edgeId) {
+    const edge = this.board?.edges?.[edgeId];
+    if (!edge || !edge.adjacentHexIds || edge.adjacentHexIds.length === 0) return false;
+    return edge.adjacentHexIds.some(hId => {
+      const h = this.board.hexes[hId];
+      return h?.terrain === 'sea' || h?.terrain === 'fog' || h?.isFog;
+    });
+  }
+
+  /**
+   * Kiểm tra cạnh có đang bị Cướp Biển phong tỏa
+   */
+  isEdgeBlockedByPirate(edgeId) {
+    if (!this.board?.pirateHexId) return false;
+    const edge = this.board?.edges?.[edgeId];
+    if (!edge || !edge.adjacentHexIds) return false;
+    return edge.adjacentHexIds.includes(this.board.pirateHexId);
+  }
+
+  /**
+   * Kiểm tra con tàu có nằm ở đầu cuối của tuyến hàng hải mở (Open Ship)
+   */
+  isOpenShip(edgeId, playerId) {
+    const edge = this.board?.edges?.[edgeId];
+    if (!edge || !edge.ship || edge.ship.playerId !== playerId) return false;
+
+    for (const vId of edge.vertexIds) {
+      const vertex = this.board.vertices[vId];
+      if (!vertex) continue;
+
+      const hasPlayerBuilding = vertex.building && vertex.building.playerId === playerId;
+      if (hasPlayerBuilding) continue;
+
+      const hasOtherPlayerShip = vertex.adjacentEdgeIds.some(adjId => {
+        if (adjId === edgeId) return false;
+        const adjEdge = this.board.edges[adjId];
+        return adjEdge && adjEdge.ship && adjEdge.ship.playerId === playerId;
+      });
+
+      if (!hasOtherPlayerShip) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  /**
+   * Kiểm tra tính hợp lệ toàn diện để một con tàu có thể được cầm kéo thả
+   */
+  isShipEligibleToMove(edgeId, ship) {
+    if (!this.isSeafarers || !ship) return false;
+    const { playerId, isMyTurn, phase, shipMovedThisTurn } = this.playerContext || {};
+    if (!isMyTurn || phase !== 'TURN_MAIN' || shipMovedThisTurn) return false;
+    if (ship.playerId !== playerId) return false;
+    if (ship.builtThisTurn) return false;
+    if (this.isEdgeBlockedByPirate(edgeId)) return false;
+    if (!this.isOpenShip(edgeId, playerId)) return false;
+
+    const validDests = this.getValidShipMoveDestinations(edgeId, playerId);
+    return validDests.length > 0;
+  }
+
+  /**
+   * Lấy danh sách tất cả các cạnh đích hợp lệ khi di chuyển con tàu từ fromEdgeId
+   */
+  getValidShipMoveDestinations(fromEdgeId, playerId) {
+    const fromEdge = this.board?.edges?.[fromEdgeId];
+    if (!fromEdge || !fromEdge.ship) return [];
+
+    const tempShip = fromEdge.ship;
+    fromEdge.ship = null;
+
+    const validEdgeIds = [];
+
+    Object.values(this.board.edges).forEach(edge => {
+      const toEdgeId = edge.id;
+      if (toEdgeId === fromEdgeId) return;
+      if (edge.road !== null || edge.ship !== null) return;
+      if (!this.isSeaEdge(toEdgeId)) return;
+      if (this.isEdgeBlockedByPirate(toEdgeId)) return;
+
+      let isConnected = false;
+      for (const vId of edge.vertexIds) {
+        const vertex = this.board.vertices[vId];
+        if (!vertex) continue;
+
+        if (vertex.building && vertex.building.playerId === playerId) {
+          isConnected = true;
+          break;
+        }
+
+        if (vertex.building && vertex.building.playerId !== playerId) {
+          continue;
+        }
+
+        const hasAdjShip = vertex.adjacentEdgeIds.some(adjEdgeId => {
+          if (adjEdgeId === toEdgeId) return false;
+          const adjEdge = this.board.edges[adjEdgeId];
+          return adjEdge && adjEdge.ship && adjEdge.ship.playerId === playerId;
+        });
+
+        if (hasAdjShip) {
+          isConnected = true;
+          break;
+        }
+      }
+
+      if (isConnected) {
+        validEdgeIds.push(toEdgeId);
+      }
+    });
+
+    fromEdge.ship = tempShip;
+    return validEdgeIds;
+  }
+
+  /**
+   * Khoảng cách từ một điểm tới đoạn thẳng
+   */
+  pointToSegmentDistance(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const lengthSq = dx * dx + dy * dy;
+    if (lengthSq === 0) return Math.hypot(px - x1, py - y1);
+    let t = ((px - x1) * dx + (py - y1) * dy) / lengthSq;
+    t = Math.max(0, Math.min(1, t));
+    const projX = x1 + t * dx;
+    const projY = y1 + t * dy;
+    return Math.hypot(px - projX, py - projY);
+  }
+
+  /**
+   * Tìm cạnh hợp lệ gần con trỏ nhất trong bán kính tối đa
+   */
+  findClosestTargetEdge(svgX, svgY, validTargetEdgeIds, maxDistance = 35) {
+    if (!validTargetEdgeIds || validTargetEdgeIds.length === 0) return null;
+    let closestId = null;
+    let minDistance = maxDistance;
+
+    for (const edgeId of validTargetEdgeIds) {
+      const elemObj = this.edgeElements.get(edgeId);
+      if (!elemObj) continue;
+      const { p1, p2 } = elemObj;
+      const dist = this.pointToSegmentDistance(svgX, svgY, p1.x, p1.y, p2.x, p2.y);
+      if (dist < minDistance) {
+        minDistance = dist;
+        closestId = edgeId;
+      }
+    }
+
+    return closestId;
+  }
+
+  /**
+   * Tạo mô hình tàu đang bay theo chuột khi kéo
+   */
+  createFloatingShip(color) {
+    const shipGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    shipGroup.setAttribute('class', 'floating-drag-ship');
+    shipGroup.setAttribute('pointer-events', 'none');
+
+    const shadow = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
+    shadow.setAttribute('cx', '0');
+    shadow.setAttribute('cy', '6');
+    shadow.setAttribute('rx', '20');
+    shadow.setAttribute('ry', '7');
+    shadow.setAttribute('fill', 'rgba(0, 0, 0, 0.45)');
+    shipGroup.appendChild(shadow);
+
+    const hull = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    hull.setAttribute('d', 'M -16 -2 Q 0 -5 16 -2 L 13 5 Q 0 9 -13 5 Z');
+    hull.setAttribute('fill', color);
+    hull.setAttribute('stroke', '#1a252f');
+    hull.setAttribute('stroke-width', '2');
+    shipGroup.appendChild(hull);
+
+    const mast = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    mast.setAttribute('x1', '0');
+    mast.setAttribute('y1', '1');
+    mast.setAttribute('x2', '0');
+    mast.setAttribute('y2', '-15');
+    mast.setAttribute('stroke', '#2c3e50');
+    mast.setAttribute('stroke-width', '2.2');
+    mast.setAttribute('stroke-linecap', 'round');
+    shipGroup.appendChild(mast);
+
+    const sail = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    sail.setAttribute('d', 'M 0 -14 Q 9 -7 0 -2 Z');
+    sail.setAttribute('fill', '#fdfefe');
+    sail.setAttribute('stroke', '#7f8c8d');
+    sail.setAttribute('stroke-width', '1');
+    shipGroup.appendChild(sail);
+
+    return shipGroup;
+  }
+
+  /**
+   * Bắt đầu kéo một con tàu hợp lệ
+   */
+  startShipDrag(fromEdgeId, shipData, elemObj, startEvt) {
+    const playerId = this.playerContext?.playerId;
+    const validTargetEdgeIds = this.getValidShipMoveDestinations(fromEdgeId, playerId);
+    if (validTargetEdgeIds.length === 0) return;
+
+    let hasMoved = false;
+    const startX = startEvt.clientX;
+    const startY = startEvt.clientY;
+
+    let dragLayer = this.svg.querySelector('#dragShipLayer');
+    if (!dragLayer) {
+      dragLayer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      dragLayer.setAttribute('id', 'dragShipLayer');
+      this.svg.appendChild(dragLayer);
+    }
+    dragLayer.innerHTML = '';
+
+    elemObj.roadNode.style.opacity = '0.35';
+
+    const color = this.resolveColor(shipData.color, shipData.playerId);
+    const floatingShip = this.createFloatingShip(color);
+    dragLayer.appendChild(floatingShip);
+
+    const initialPt = this.screenToSvg(startX, startY);
+    floatingShip.setAttribute('transform', `translate(${initialPt.x}, ${initialPt.y})`);
+
+    this.highlightShipTargets(validTargetEdgeIds);
+    document.body.style.cursor = 'grabbing';
+    let currentHoverTargetId = null;
+
+    const onPointerMove = (moveEvt) => {
+      const dist = Math.hypot(moveEvt.clientX - startX, moveEvt.clientY - startY);
+      if (dist > 6) {
+        hasMoved = true;
+      }
+
+      const svgPt = this.screenToSvg(moveEvt.clientX, moveEvt.clientY);
+      const closestTargetId = this.findClosestTargetEdge(svgPt.x, svgPt.y, validTargetEdgeIds, 35);
+
+      if (closestTargetId !== currentHoverTargetId) {
+        currentHoverTargetId = closestTargetId;
+        this.updateActiveShipTarget(closestTargetId);
+      }
+
+      if (closestTargetId) {
+        const targetElem = this.edgeElements.get(closestTargetId);
+        if (targetElem) {
+          const midX = (targetElem.p1.x + targetElem.p2.x) / 2;
+          const midY = (targetElem.p1.y + targetElem.p2.y) / 2;
+          const angleDeg = (Math.atan2(targetElem.p2.y - targetElem.p1.y, targetElem.p2.x - targetElem.p1.x) * 180) / Math.PI;
+          floatingShip.setAttribute('transform', `translate(${midX}, ${midY}) rotate(${angleDeg}) scale(1.15)`);
+          return;
+        }
+      }
+
+      floatingShip.setAttribute('transform', `translate(${svgPt.x}, ${svgPt.y}) scale(1.05)`);
+    };
+
+    const onPointerUp = () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      document.body.style.cursor = '';
+
+      dragLayer.innerHTML = '';
+      elemObj.roadNode.style.opacity = '';
+      this.clearDropTargetHighlights();
+
+      this.hasDragged = true;
+      setTimeout(() => {
+        this.hasDragged = false;
+      }, 80);
+
+      if (hasMoved && currentHoverTargetId) {
+        if (this.options.onShipMove) {
+          this.options.onShipMove(fromEdgeId, currentHoverTargetId);
+        }
+      }
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+  }
+
+  /**
+   * Hiển thị đường highlight nét đứt xanh lá trên các cạnh đích hợp lệ
+   */
+  highlightShipTargets(validEdgeIds) {
+    this.clearDropTargetHighlights();
+
+    validEdgeIds.forEach(eId => {
+      const elemObj = this.edgeElements.get(eId);
+      if (!elemObj) return;
+
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('x1', elemObj.p1.x);
+      line.setAttribute('y1', elemObj.p1.y);
+      line.setAttribute('x2', elemObj.p2.x);
+      line.setAttribute('y2', elemObj.p2.y);
+      line.setAttribute('class', 'drop-preview-line valid ship-target-line');
+      line.setAttribute('stroke', 'rgba(46, 204, 113, 0.85)');
+      line.setAttribute('stroke-width', '8.5');
+      line.setAttribute('stroke-linecap', 'round');
+      line.setAttribute('pointer-events', 'none');
+      elemObj.previewNode.appendChild(line);
+    });
+  }
+
+  /**
+   * Làm sáng rực cạnh đang được trỏ tới khi kéo tàu
+   */
+  updateActiveShipTarget(activeEdgeId) {
+    this.edgeElements.forEach((elemObj, eId) => {
+      const line = elemObj.previewNode.querySelector('.ship-target-line');
+      if (!line) return;
+      if (eId === activeEdgeId) {
+        line.setAttribute('stroke', '#2ecc71');
+        line.setAttribute('stroke-width', '13');
+        line.classList.add('active-target-glow');
+      } else {
+        line.setAttribute('stroke', 'rgba(46, 204, 113, 0.85)');
+        line.setAttribute('stroke-width', '8.5');
+        line.classList.remove('active-target-glow');
+      }
+    });
+  }
+
+  /**
+   * Quét và cập nhật trạng thái có thể kéo thả cho các con tàu trên bàn cờ
+   */
+  refreshDraggableShips() {
+    if (!this.isSeafarers) return;
+    const { playerId, isMyTurn, phase, shipMovedThisTurn } = this.playerContext || {};
+    const canMoveAnyShip = Boolean(isMyTurn && phase === 'TURN_MAIN' && !shipMovedThisTurn);
+
+    this.edgeElements.forEach((elemObj, edgeId) => {
+      const edge = this.board.edges[edgeId];
+      const hasShip = Boolean(edge && edge.ship);
+      const isEligible = hasShip && canMoveAnyShip && this.isShipEligibleToMove(edgeId, edge.ship);
+
+      const shipModel = elemObj.roadNode.querySelector('.ship-model');
+      let halo = elemObj.roadNode.querySelector('.ship-eligible-halo');
+
+      if (isEligible) {
+        elemObj.item.classList.add('ship-draggable');
+        if (shipModel) {
+          shipModel.classList.add('ship-draggable');
+        }
+        elemObj.hitArea.style.cursor = 'grab';
+        elemObj.hitArea.setAttribute('title', '⚓ Cầm con tàu này kéo thả sang cạnh biển hợp lệ');
+
+        if (!halo) {
+          halo = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          halo.setAttribute('class', 'ship-eligible-halo');
+          halo.setAttribute('cx', (elemObj.p1.x + elemObj.p2.x) / 2);
+          halo.setAttribute('cy', (elemObj.p1.y + elemObj.p2.y) / 2);
+          halo.setAttribute('r', '17');
+          halo.setAttribute('fill', 'none');
+          halo.setAttribute('stroke', '#2ecc71');
+          halo.setAttribute('stroke-width', '2.5');
+          halo.setAttribute('pointer-events', 'none');
+          elemObj.roadNode.insertBefore(halo, elemObj.roadNode.firstChild);
+        }
+      } else {
+        elemObj.item.classList.remove('ship-draggable');
+        if (shipModel) {
+          shipModel.classList.remove('ship-draggable');
+        }
+        elemObj.hitArea.style.cursor = 'pointer';
+        elemObj.hitArea.removeAttribute('title');
+        if (halo) halo.remove();
       }
     });
   }

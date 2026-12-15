@@ -1,7 +1,7 @@
 {
   "name": "catan-online",
   "version": "1.0.0",
-  "description": "Catan Classic Online Multiplayer Game",
+  "description": "Catan Classic, Seafarers Expansion & Monopoly Real-Time Online Multiplayer Platform",
   "main": "src/server.js",
   "type": "module",
   "scripts": {
@@ -11,11 +11,15 @@
   },
   "keywords": [
     "catan",
+    "seafarers",
+    "monopoly",
     "board-game",
     "multiplayer",
-    "socket.io"
+    "socket.io",
+    "svg",
+    "nodejs"
   ],
-  "author": "",
+  "author": "Hai Dang",
   "license": "MIT",
   "dependencies": {
     "@panzoom/panzoom": "^4.6.2",

@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="100%" height="100%">
+  <defs>
+    <!-- Background Canyon Gradient -->
+    <radialGradient id="goldBg" cx="50%" cy="35%" r="70%">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="35%" stop-color="#f59e0b"/>
+      <stop offset="75%" stop-color="#b45309"/>
+      <stop offset="100%" stop-color="#78350f"/>
+    </radialGradient>
+
+    <!-- River Water Gradients -->
+    <linearGradient id="riverGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#0284c7"/>
+      <stop offset="100%" stop-color="#0369a1"/>
+    </linearGradient>
+
+    <linearGradient id="goldShineGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fffbeb"/>
+      <stop offset="40%" stop-color="#fef08a"/>
+      <stop offset="75%" stop-color="#facc15"/>
+      <stop offset="100%" stop-color="#ca8a04"/>
+    </linearGradient>
+
+    <linearGradient id="canyonBankGrad1" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#d97706"/>
+      <stop offset="100%" stop-color="#92400e"/>
+    </linearGradient>
+
+    <linearGradient id="canyonBankGrad2" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#b45309"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Background Base -->
+  <rect width="300" height="300" fill="url(#goldBg)"/>
+
+  <!-- Back Canyon Ridge -->
+  <path d="M -20 130 Q 70 80 160 110 Q 230 75 320 120 L 320 300 L -20 300 Z" fill="#92400e" opacity="0.65"/>
+
+  <!-- Mid Canyon Banks -->
+  <path d="M -30 170 Q 60 120 150 150 Q 240 110 330 160 L 330 300 L -30 300 Z" fill="url(#canyonBankGrad1)"/>
+
+  <!-- Foreground Terraced Golden Earth -->
+  <path d="M -20 220 Q 90 160 210 200 Q 270 170 320 210 L 320 300 L -20 300 Z" fill="url(#canyonBankGrad2)"/>
+
+  <!-- The Winding River of Gold (Sông Vàng) -->
+  <path d="M 120 60 Q 155 105 130 145 T 180 210 Q 205 240 190 300 L 125 300 Q 140 245 120 215 T 75 150 Q 100 100 90 60 Z" fill="url(#riverGrad)"/>
+
+  <!-- River Depth Swirls & Foam Lines -->
+  <path d="M 108 75 Q 135 110 118 140 T 160 205 Q 180 235 168 285" stroke="#bae6fd" stroke-width="2.5" fill="none" opacity="0.7" stroke-linecap="round"/>
+  <path d="M 100 110 Q 120 135 105 160 T 145 225" stroke="#e0f2fe" stroke-width="2" fill="none" opacity="0.8" stroke-linecap="round"/>
+  <path d="M 135 240 Q 155 260 148 295" stroke="#38bdf8" stroke-width="3" fill="none" opacity="0.5"/>
+
+  <!-- Golden Ore Veins on Banks -->
+  <path d="M 40 190 Q 75 180 100 195" stroke="#fef08a" stroke-width="3" fill="none" opacity="0.75"/>
+  <path d="M 200 175 Q 235 165 270 180" stroke="#fef08a" stroke-width="3.5" fill="none" opacity="0.75"/>
+  <path d="M 215 220 Q 250 210 280 230" stroke="#fde047" stroke-width="2.5" fill="none" opacity="0.7"/>
+
+  <!-- Gold Nuggets in River & on Banks -->
+  <!-- Nugget Group 1: Left Bank -->
+  <ellipse cx="68" cy="182" rx="10" ry="7" fill="url(#goldShineGrad)"/>
+  <ellipse cx="80" cy="190" rx="7" ry="5" fill="url(#goldShineGrad)"/>
+  <ellipse cx="60" cy="192" rx="6" ry="4" fill="url(#goldShineGrad)"/>
+
+  <!-- Nugget Group 2: Center River Bend -->
+  <ellipse cx="148" cy="175" rx="8" ry="6" fill="url(#goldShineGrad)"/>
+  <ellipse cx="158" cy="182" rx="6" ry="4.5" fill="url(#goldShineGrad)"/>
+  <ellipse cx="138" cy="185" rx="5" ry="3.5" fill="url(#goldShineGrad)"/>
+
+  <!-- Nugget Group 3: Right Bank Forefront -->
+  <ellipse cx="230" cy="235" rx="13" ry="9" fill="url(#goldShineGrad)"/>
+  <ellipse cx="245" cy="245" rx="9" ry="6" fill="url(#goldShineGrad)"/>
+  <ellipse cx="215" cy="246" rx="8" ry="5.5" fill="url(#goldShineGrad)"/>
+  <ellipse cx="238" cy="226" rx="7" ry="5" fill="url(#goldShineGrad)"/>
+
+  <!-- Prospector Panning Bowl on Bank -->
+  <g transform="translate(45, 235)">
+    <ellipse cx="25" cy="16" rx="22" ry="11" fill="#475569"/>
+    <ellipse cx="25" cy="14" rx="19" ry="9" fill="#1e293b"/>
+    <ellipse cx="25" cy="15" rx="10" ry="4" fill="url(#goldShineGrad)"/>
+    <circle cx="22" cy="15" r="2.5" fill="#ffffff"/>
+    <circle cx="28" cy="14" r="2" fill="#ffffff"/>
+  </g>
+
+  <!-- Gleaming Light Sparkles (Phản chiếu ánh vàng lấp lánh) -->
+  <!-- Sparkle 1 -->
+  <g transform="translate(230, 230)">
+    <polygon points="0,-12 3,-3 12,0 3,3 0,12 -3,3 -12,0 -3,-3" fill="#ffffff"/>
+    <circle cx="0" cy="0" r="2.5" fill="#fef08a"/>
+  </g>
+  <!-- Sparkle 2 -->
+  <g transform="translate(148, 172) scale(0.75)">
+    <polygon points="0,-12 3,-3 12,0 3,3 0,12 -3,3 -12,0 -3,-3" fill="#ffffff"/>
+    <circle cx="0" cy="0" r="2.5" fill="#fef08a"/>
+  </g>
+  <!-- Sparkle 3 -->
+  <g transform="translate(68, 180) scale(0.65)">
+    <polygon points="0,-12 3,-3 12,0 3,3 0,12 -3,3 -12,0 -3,-3" fill="#ffffff"/>
+    <circle cx="0" cy="0" r="2.5" fill="#fef08a"/>
+  </g>
+  <!-- Sparkle 4 (In water) -->
+  <g transform="translate(115, 125) scale(0.55)">
+    <polygon points="0,-12 3,-3 12,0 3,3 0,12 -3,3 -12,0 -3,-3" fill="#ffffff"/>
+  </g>
+</svg>
